@@ -44,8 +44,36 @@ async function gemini(prompt, images, maxTokens) {
   throw new Error("Gemini could not judge: " + lastErr);
 }
 
+// Claude (Anthropic API) — used first when ANTHROPIC_API_KEY is set in Vercel.
+const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY || "";
+const CLAUDE_MODEL = process.env.CLAUDE_MODEL || "claude-sonnet-5-5";
+
+async function claude(prompt, images, maxTokens) {
+  const content = [
+    ...images.map(d => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: d.replace(/^data:[^,]+,/, "") } })),
+    { type: "text", text: prompt }
+  ];
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: maxTokens, messages: [{ role: "user", content }] })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const msg = j.error?.message || `HTTP ${r.status}`;
+    if (r.status === 401) throw new Error("The Anthropic API key in Vercel is not valid — check ANTHROPIC_API_KEY");
+    if (r.status === 429) throw new Error("Claude is busy (rate limit) — wait a moment and press Judge again");
+    if (/credit balance/i.test(msg)) throw new Error("The Anthropic account has no credit — add credit at console.anthropic.com");
+    throw new Error("Claude could not judge: " + msg.slice(0, 200));
+  }
+  const text = (j.content || []).filter(b => b.type === "text").map(b => b.text).join("");
+  if (!text) throw new Error("Claude returned an empty reply — press Judge again");
+  return { text, model: "anthropic/" + CLAUDE_MODEL };
+}
+
 // Asks the AI judge. Returns { text, model }.
 export async function askAI(prompt, images = [], maxTokens = 4000) {
+  if (ANTHROPIC_KEY) return claude(prompt, images, maxTokens);
   if (GEMINI_KEY) return gemini(prompt, images, maxTokens);
   const model = images.length ? VISION_MODEL : MODEL;
   const { text } = await generateText({
