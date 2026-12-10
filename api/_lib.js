@@ -2,11 +2,59 @@
 // every Pitch Arena database function checks the Team Former admin token itself.
 export const SB_URL = process.env.SUPABASE_URL || "https://xkmcmzqadwbvstrkomfm.supabase.co";
 export const SB_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6I3tw_V107xV4FTLdm3WZg_CVOvXBLJ";
-// Free model (no cost per token) for text pitches and the winner decision.
+import { generateText } from "ai";
+
+// AI judge engine.
+// Default: Google Gemini on its free tier (no credit card). Set GEMINI_API_KEY in Vercel.
+// Gemini Flash models read text and images. They are tried in order, so the judge
+// keeps working if one model is busy or not on the free plan.
+const GEMINI_KEY = process.env.GEMINI_API_KEY || "";
+const GEMINI_MODELS = (process.env.GEMINI_MODEL || "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite")
+  .split(",").map(s => s.trim()).filter(Boolean);
+// Fallback when no Gemini key is set: Vercel AI Gateway (needs a card on the Vercel account).
 export const MODEL = process.env.JUDGE_MODEL || "nvidia/nemotron-3.5-lightning-free";
-// The free model cannot see images, so pitches with slides/photos use the
-// cheapest vision model (a fraction of a cent, covered by Vercel's free monthly AI credit).
 export const VISION_MODEL = process.env.JUDGE_VISION_MODEL || "anthropic/claude-haiku-5.5";
+
+async function gemini(prompt, images, maxTokens) {
+  const parts = [{ text: prompt }, ...images.map(d => ({ inline_data: { mime_type: "image/jpeg", data: d.replace(/^data:[^,]+,/, "") } }))];
+  let lastErr = "";
+  for (const model of GEMINI_MODELS) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.3, maxOutputTokens: maxTokens }
+      })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) {
+      const text = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought && p.text).map(p => p.text).join("");
+      if (text) return { text, model: "google/" + model };
+      lastErr = `${model}: empty reply (${j.candidates?.[0]?.finishReason || "no candidates"})`;
+      continue;
+    }
+    const msg = j.error?.message || `HTTP ${r.status}`;
+    if (r.status === 400 && /api key/i.test(msg)) throw new Error("The Gemini API key in Vercel is not valid — check GEMINI_API_KEY");
+    if (r.status === 403) throw new Error("Gemini refused the key (403): " + msg.slice(0, 160));
+    lastErr = `${model}: ${msg.slice(0, 160)}`;
+    // 404 (model not available), 429 (free-tier limit) and 5xx: try the next model.
+  }
+  if (/429|quota|RESOURCE_EXHAUSTED/i.test(lastErr)) throw new Error("Gemini's free limit is used up for now — wait a minute and press Judge again");
+  throw new Error("Gemini could not judge: " + lastErr);
+}
+
+// Asks the AI judge. Returns { text, model }.
+export async function askAI(prompt, images = [], maxTokens = 4000) {
+  if (GEMINI_KEY) return gemini(prompt, images, maxTokens);
+  const model = images.length ? VISION_MODEL : MODEL;
+  const { text } = await generateText({
+    model, maxOutputTokens: maxTokens + 2000,
+    messages: [{ role: "user", content: [{ type: "text", text: prompt },
+      ...images.map(d => ({ type: "file", mediaType: "image/jpeg", data: d.replace(/^data:[^,]+,/, "") }))] }]
+  });
+  return { text, model };
+}
 
 export const DEF = {
   goals: [
