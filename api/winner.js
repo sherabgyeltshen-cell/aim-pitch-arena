@@ -20,7 +20,7 @@ export default async function handler(req, res) {
     const name = t => t.name || `Team ${t.team}`;
     const { text } = await generateText({
       model: MODEL,
-      maxOutputTokens: 1200,
+      maxOutputTokens: 5000,
       prompt: `You are the head judge of NHDCL's AIM business-idea pitch event (National Housing Development Corporation Ltd, Bhutan).
 NHDCL goals: ${cfg.goals.join("; ")}.
 Each team was scored out of 100 with weights: ${cfg.rubric.map(x => `${x.n} ${x.w}%`).join(", ")}.
