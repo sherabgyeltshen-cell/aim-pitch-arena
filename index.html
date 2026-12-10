@@ -45,7 +45,7 @@ body.listening #edge{opacity:1;animation:edgeglow 2.4s ease-in-out infinite}
 </head>
 <body>
 <div id="edge" aria-hidden="true"></div>
-<div id="reveal" hidden role="dialog" aria-label="Results reveal"><canvas id="confetti" aria-hidden="true"></canvas><div class="rv-bar"><button id="rvReplay">Replay</button><button id="rvClose">Close</button></div><div class="rv-inner" id="rvInner" aria-live="polite"></div></div>
+<div id="reveal" hidden role="dialog" aria-label="Results reveal"><canvas id="confetti" aria-hidden="true"></canvas><div class="rv-bar"><button id="rvMute" aria-pressed="false">Music on</button><button id="rvReplay">Replay</button><button id="rvClose">Close</button></div><div class="rv-inner" id="rvInner" aria-live="polite"></div><audio id="rvMusic" src="/winner-music.mp3" preload="auto" loop></audio></div>
 
 <style>
 #login{min-height:100vh;display:grid;place-items:center;padding:20px}
@@ -499,7 +499,21 @@ function confetti(){if(RM)return;const c=$("#confetti"),x=c.getContext("2d"),W=c
     for(const p of ps){p.vy+=.35;p.vx*=.99;p.x+=p.vx;p.y+=p.vy;p.r+=p.vr;if(p.y<H+20)alive++;
       x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillStyle=p.c;x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);x.restore()}
     if(alive&&t-t0<6000&&!$("#reveal").hidden)requestAnimationFrame(f);else x.clearRect(0,0,W,H)})(t0)}
+/* winner music */
+let musicOn=true;try{musicOn=localStorage.getItem("pa_music")!=="off"}catch{}
+let fadeT=null;const MV=.75;
+function setMuteBtn(){const b=$("#rvMute");b.textContent=musicOn?"Music on":"Music off";b.setAttribute("aria-pressed",String(!musicOn))}
+function fadeTo(v,ms,done){const m=$("#rvMusic");clearInterval(fadeT);const from=m.volume,steps=Math.max(1,Math.round(ms/40));let i=0;
+  fadeT=setInterval(()=>{i++;m.volume=Math.min(1,Math.max(0,from+(v-from)*i/steps));if(i>=steps){clearInterval(fadeT);done&&done()}},40)}
+function musicUnlock(){const m=$("#rvMusic");if(!m.paused)return;m.muted=true;m.play().then(()=>{m.pause();m.muted=false}).catch(()=>{m.muted=false})}
+function musicStart(){const m=$("#rvMusic");if(!musicOn)return;clearInterval(fadeT);m.muted=false;m.currentTime=0;m.volume=0;
+  m.play().then(()=>fadeTo(MV*.7,1200)).catch(()=>{})}
+function musicStop(){const m=$("#rvMusic");if(m.paused)return;fadeTo(0,900,()=>m.pause())}
+$("#rvMute").onclick=()=>{musicOn=!musicOn;try{localStorage.setItem("pa_music",musicOn?"on":"off")}catch{}setMuteBtn();
+  if(!musicOn)musicStop();else if(!$("#reveal").hidden){const m=$("#rvMusic");m.volume=0;m.play().then(()=>fadeTo(MV,800)).catch(()=>{})}};
+setMuteBtn();
 async function presentResults(){const r=ranked();if(!r.length)return;const run=++revealRun;const live=()=>run===revealRun&&!$("#reveal").hidden;
+  musicStart();
   const ov=$("#reveal"),inner=$("#rvInner"),k=RM?0:1;ov.hidden=false;requestAnimationFrame(()=>ov.classList.add("on"));
   inner.innerHTML='<p class="rv-kicker"></p><h2 class="rv-title">Results</h2>';inner.querySelector(".rv-kicker").textContent=S?.title||"NHDCL's AIM";
   await sleep(1300*k);
@@ -515,9 +529,9 @@ async function presentResults(){const r=ranked();if(!r.length)return;const run=+
   const w=S?.winner,name=w?.winner||tname(r[0]);const top=r.find(t=>tname(t).toLowerCase()===String(name).toLowerCase())||r[0];
   win.innerHTML=`<div class="rv-win">${TROPHY}<p class="rv-kicker">Winner</p><h2></h2><div class="rv-score"><b data-v="0">0</b><span>/ 100</span></div><p class="rv-reason"></p></div>`;
   win.querySelector("h2").textContent=name;win.querySelector(".rv-reason").textContent=w?.reason||top.idea||"";
-  countUp(win.querySelector(".rv-score b"),+top.result.total,1400);confetti();setTimeout(()=>{if(live())confetti()},1600);
+  countUp(win.querySelector(".rv-score b"),+top.result.total,1400);if(musicOn&&!$("#rvMusic").paused)fadeTo(MV,600);confetti();setTimeout(()=>{if(live())confetti()},1600);
 }
-function closeReveal(){revealRun++;const ov=$("#reveal");ov.classList.remove("on");setTimeout(()=>{ov.hidden=true;$("#rvInner").innerHTML=""},350)}
+function closeReveal(){revealRun++;musicStop();const ov=$("#reveal");ov.classList.remove("on");setTimeout(()=>{ov.hidden=true;$("#rvInner").innerHTML=""},350)}
 $("#presentBtn").onclick=presentResults;$("#rvReplay").onclick=()=>{revealRun++;presentResults()};$("#rvClose").onclick=closeReveal;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#reveal").hidden)closeReveal()});
 async function winnerOnDevice(r){
@@ -533,7 +547,7 @@ Reply JSON only: winner (team name), reason (3-4 sentences an MC can read aloud)
   const data={winner:String(out.winner||tname(r[0])).slice(0,80),reason:String(out.reason||"").slice(0,1500),runners:strs(out.runners),note:String(out.note||"").slice(0,600),by:S.me,at:Date.now()};
   const saved=await rpc("pa_save_winner",{p_token:token,p_code:S.code,p_data:data});if(saved.error)throw new Error(saved.error);return data;
 }
-$("#winBtn").onclick=async()=>{const b=$("#winBtn");b.disabled=true;b.textContent="Deliberating…";
+$("#winBtn").onclick=async()=>{const b=$("#winBtn");if(musicOn)musicUnlock();b.disabled=true;b.textContent="Deliberating…";
   try{
     let done=false;
     if((await deviceAvail(false))!=="unavailable"){try{S.winner=await winnerOnDevice(ranked());done=true}catch{}}
