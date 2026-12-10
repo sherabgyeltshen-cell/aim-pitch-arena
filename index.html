@@ -333,15 +333,80 @@ function renderThumbs(){const a=imgs[S?.code+"-"+cur]||[];$("#thumbs").innerHTML
 
 /* judge */
 async function api(path,payload){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});let j={};try{j=await r.json()}catch{}if(r.status===401){showLogin("Your session ended. Please sign in again.");throw new Error("Signed out")}if(!r.ok||j.error)throw new Error(j.error||("Server error "+r.status));return j}
+/* Free on-device AI: Chrome's built-in Gemini Nano (Prompt API). No key, no server, no cost.
+   Falls back to the server judge (/api/judge) when this browser can't run it. */
+const LM_TEXT={type:"text",languages:["en"]};
+async function deviceAvail(withImg){
+  if(!("LanguageModel" in self))return "unavailable";
+  try{return await LanguageModel.availability({expectedInputs:[LM_TEXT,...(withImg?[{type:"image"}]:[])],expectedOutputs:[LM_TEXT]})}
+  catch{try{return await LanguageModel.availability()}catch{return "unavailable"}}
+}
+async function deviceAsk(promptText,imageUrls,schema,onProgress){
+  let urls=imageUrls;
+  if(urls.length&&(await deviceAvail(true))==="unavailable")urls=[];
+  const session=await LanguageModel.create({expectedInputs:[LM_TEXT,...(urls.length?[{type:"image"}]:[])],expectedOutputs:[LM_TEXT],
+    monitor(m){m.addEventListener("downloadprogress",e=>onProgress&&onProgress(e.loaded))}});
+  try{
+    const content=[{type:"text",value:promptText}];
+    for(const u of urls)content.push({type:"image",value:await (await fetch(u)).blob()});
+    const text=await session.prompt([{role:"user",content}],{responseConstraint:schema});
+    return {text,images:urls.length};
+  }finally{try{session.destroy()}catch{}}
+}
+function parseOut(text){const s=String(text||"").replace(/```(?:json)?/gi,"");try{return JSON.parse(s)}catch{}const i=s.indexOf("{"),j=s.lastIndexOf("}");if(i>=0&&j>i)return JSON.parse(s.slice(i,j+1));throw new Error("The AI did not return a scorecard — press Judge again")}
+const strs=v=>[].concat(v||[]).map(String).slice(0,8);
+const strArr={type:"array",items:{type:"string"},maxItems:5};
+function judgePrompt(t,transcript,nImg){return `You are the impartial AI judge at "NHDCL's AIM", a business-idea pitch event for the National Housing Development Corporation Ltd (NHDCL), Bhutan.
+NHDCL goals:
+${cfg.goals.map((g,i)=>(i+1)+". "+g).join("\n")}
+
+Score this team on each criterion from 0 to 10 (decimals allowed). Be fair, specific and consistent; a vague or off-goal idea scores low on alignment. Do not reward length. If the transcript has speech-recognition errors, judge the meaning.
+Criteria (key: name): ${cfg.rubric.map(r=>r.k+": "+r.n).join("; ")}
+
+Team: ${tname(t)}
+Members: ${(t.members||[]).join(", ")||"not given"}
+Idea title: ${t.idea||"not given"}
+Pitch transcript:
+"""${transcript||"(no spoken pitch; judge from the images)"}"""
+${nImg?nImg+" image(s) are attached: slides, sketches or photos of a model. Use what they show.":"No images."}
+
+Reply with JSON only: scores (one number 0-10 per criterion key), summary (2-3 sentence verdict), goals_matched, strengths, risks, questions (a judge's questions), visual_notes (what the images show, or empty).`}
+async function judgeOnDevice(t,pics,progress){
+  const schema={type:"object",required:["scores","summary","goals_matched","strengths","risks","questions","visual_notes"],properties:{
+    scores:{type:"object",required:cfg.rubric.map(r=>r.k),properties:Object.fromEntries(cfg.rubric.map(r=>[r.k,{type:"number",minimum:0,maximum:10}]))},
+    summary:{type:"string"},goals_matched:strArr,strengths:strArr,risks:strArr,questions:strArr,visual_notes:{type:"string"}}};
+  const {text,images}=await deviceAsk(judgePrompt(t,$("#transcript").value.trim(),pics.length),pics,schema,progress);
+  const out=parseOut(text),scores={};
+  for(const r of cfg.rubric)scores[r.k]=Math.max(0,Math.min(10,Number(out.scores?.[r.k])||0));
+  const result={scores,total:Math.round(cfg.rubric.reduce((s,r)=>s+(scores[r.k]/10)*(+r.w||0),0)),
+    summary:String(out.summary||"").slice(0,1200),goals_matched:strs(out.goals_matched),strengths:strs(out.strengths),risks:strs(out.risks),questions:strs(out.questions),
+    visual_notes:images?String(out.visual_notes||"").slice(0,1200):"",images,model:"chrome/gemini-nano (on-device, free)",by:S.me,at:Date.now()};
+  const saved=await rpc("pa_save_result",{p_token:token,p_code:S.code,p_team:t.team,p_result:result});
+  if(saved.error==="auth"){showLogin("Your session ended. Please sign in again.");throw new Error("Signed out")}
+  if(saved.error)throw new Error(saved.error);
+  return result;
+}
 $("#judgeBtn").onclick=async()=>{
   const t=team();if(!t)return;const pics=(imgs[S.code+"-"+cur]||[]).map(x=>x.url);
   if(!$("#transcript").value.trim()&&!pics.length){$("#micNote").textContent="Record or type a pitch, or add images, before judging.";return}
   const btn=$("#judgeBtn");judging=true;btn.disabled=true;btn.textContent="AI judge is thinking…";
-  $("#scorecard").innerHTML='<div class="orbzone"><div style="width:110px;height:110px;position:relative"><span class="orb" style="inset:0;animation:spin 1.6s linear infinite,talk .9s ease-in-out infinite"></span></div><h2 style="font-size:26px;margin-top:18px">Judging…</h2><p class="mute">Reading the pitch'+(pics.length?" and "+pics.length+" image"+(pics.length>1?"s":""):"")+".</p></div>";
-  try{await flushSave();const r=await api("/api/judge",{token,code:S.code,team:t.team,images:pics});t.result=r.result;status("Scored "+tname(t))}
-  catch(e){$("#scorecard").innerHTML='<h2 style="font-size:28px">Could not judge</h2><p class="mute"></p>';$("#scorecard p").textContent=e.message;judging=false;btn.disabled=false;btn.textContent="Judge this pitch";return}
+  $("#scorecard").innerHTML='<div class="orbzone"><div style="width:110px;height:110px;position:relative"><span class="orb" style="inset:0;animation:spin 1.6s linear infinite,talk .9s ease-in-out infinite"></span></div><h2 style="font-size:26px;margin-top:18px">Judging…</h2><p class="mute" id="judgeMsg"></p></div>';
+  $("#judgeMsg").textContent="Reading the pitch"+(pics.length?" and "+pics.length+" image"+(pics.length>1?"s":""):"")+" with the free AI on this device.";
+  const progress=p=>{$("#judgeMsg").textContent="First time on this device: downloading Chrome's free AI model… "+Math.round(p*100)+"%"};
+  let deviceErr="";
+  try{
+    await flushSave();
+    if((await deviceAvail(false))!=="unavailable"){
+      try{t.result=await judgeOnDevice(t,pics,progress);status("Scored "+tname(t)+" (free on-device AI)")}
+      catch(e){if(e.message==="Signed out")throw e;deviceErr=e.message}
+    }else deviceErr="This browser can't run Chrome's built-in AI";
+    if(!t.result||deviceErr){$("#judgeMsg").textContent="Using the server judge…";const r=await api("/api/judge",{token,code:S.code,team:t.team,images:pics});t.result=r.result;status("Scored "+tname(t))}
+  }catch(e){$("#scorecard").innerHTML='<h2 style="font-size:28px">Could not judge</h2><p class="mute"></p>';
+    $("#scorecard p").textContent=(deviceErr?"Free on-device AI: "+deviceErr+". Use Chrome 148 or newer on a laptop or desktop. ":"")+"Server judge: "+e.message;
+    judging=false;btn.disabled=false;btn.textContent="Judge this pitch";return}
   judging=false;btn.disabled=false;btn.textContent="Judge this pitch";renderAll();
 };
+(async()=>{const a=await deviceAvail(false);const n=$("#saveNote");if(n&&!n.textContent)n.textContent=a==="unavailable"?"AI judge: server (this browser has no built-in AI)":"AI judge: free on-device AI in Chrome — no key, no cost"})();
 const list=a=>a?.length?"<ul>"+a.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul>":'<p class="mute">None noted.</p>';
 const grp=(h,a)=>`<div class="group"><h3>${h}</h3>${list(a)}</div>`;
 const ring=v=>{const r=52,c=2*Math.PI*r,p=Math.max(0,Math.min(100,+v||0));return `<div class="ring"><svg viewBox="0 0 120 120"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a84ff"/><stop offset=".5" stop-color="#bf5af2"/><stop offset="1" stop-color="#ff375f"/></linearGradient></defs><circle cx="60" cy="60" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".12" stroke-width="13"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="url(#rg)" stroke-width="13" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-p/100)}"/></svg><b><span>${p}<small>of 100</small></span></b></div>`};
@@ -363,8 +428,25 @@ function renderBoard(){const r=ranked();
   if($("#winBtn").textContent.startsWith("Ask"))$("#winBtn").disabled=r.length<2;
   const w=S?.winner;$("#winner").innerHTML=w?.winner?`<div class="card winner"><p class="mute" style="margin:0 0 8px">The AI judge's decision</p><h2>${esc(w.winner)}</h2><p>${esc(w.reason)}</p>${w.runners?.length?grp("Runners-up",w.runners):""}${w.note?`<p class="mute" style="font-size:14px">${esc(w.note)}</p>`:""}</div>`:"";
 }
+async function winnerOnDevice(r){
+  const prompt=`You are the head judge of NHDCL's AIM business-idea pitch event (National Housing Development Corporation Ltd, Bhutan).
+NHDCL goals: ${cfg.goals.join("; ")}.
+Each team was scored out of 100 with weights: ${cfg.rubric.map(x=>x.n+" "+x.w+"%").join(", ")}.
+Teams:
+${r.map(t=>`- ${tname(t)} | idea: ${t.idea||"n/a"} | total ${t.result.total} | scores ${JSON.stringify(t.result.scores)} | verdict: ${t.result.summary}`).join("\n")}
+Confirm the winner. Normally the highest total wins; if totals are within 2 points, decide by alignment with NHDCL goals and real-world feasibility, and say so.
+Reply JSON only: winner (team name), reason (3-4 sentences an MC can read aloud), runners (e.g. "2nd: team — one line"), note (tie-break note or empty).`;
+  const schema={type:"object",required:["winner","reason","runners","note"],properties:{winner:{type:"string"},reason:{type:"string"},runners:strArr,note:{type:"string"}}};
+  const {text}=await deviceAsk(prompt,[],schema,null);const out=parseOut(text);
+  const data={winner:String(out.winner||tname(r[0])).slice(0,80),reason:String(out.reason||"").slice(0,1500),runners:strs(out.runners),note:String(out.note||"").slice(0,600),by:S.me,at:Date.now()};
+  const saved=await rpc("pa_save_winner",{p_token:token,p_code:S.code,p_data:data});if(saved.error)throw new Error(saved.error);return data;
+}
 $("#winBtn").onclick=async()=>{const b=$("#winBtn");b.disabled=true;b.textContent="Deliberating…";
-  try{const r=await api("/api/winner",{token,code:S.code});S.winner=r.winner}catch(e){status("Winner: "+e.message,true)}
+  try{
+    let done=false;
+    if((await deviceAvail(false))!=="unavailable"){try{S.winner=await winnerOnDevice(ranked());done=true}catch{}}
+    if(!done){const r=await api("/api/winner",{token,code:S.code});S.winner=r.winner}
+  }catch(e){status("Winner: "+e.message,true)}
   b.textContent="Ask AI to pick the winner";renderBoard()};
 
 /* setup */
