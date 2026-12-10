@@ -1,5 +1,4 @@
-import { generateText } from "ai";
-import { rpc, MODEL, cfgOf, parseJSON, arr, body } from "./_lib.js";
+import { rpc, askAI, cfgOf, parseJSON, arr, body } from "./_lib.js";
 
 export const config = { maxDuration: 60 };
 
@@ -18,17 +17,13 @@ export default async function handler(req, res) {
     if (ranked.length < 2) return res.status(400).json({ error: "Judge at least two teams first" });
 
     const name = t => t.name || `Team ${t.team}`;
-    const { text } = await generateText({
-      model: MODEL,
-      maxOutputTokens: 5000,
-      prompt: `You are the head judge of NHDCL's AIM business-idea pitch event (National Housing Development Corporation Ltd, Bhutan).
+    const { text } = await askAI(`You are the head judge of NHDCL's AIM business-idea pitch event (National Housing Development Corporation Ltd, Bhutan).
 NHDCL goals: ${cfg.goals.join("; ")}.
 Each team was scored out of 100 with weights: ${cfg.rubric.map(x => `${x.n} ${x.w}%`).join(", ")}.
 Teams:
 ${ranked.map(t => `- ${name(t)} | idea: ${t.idea || "n/a"} | total ${t.result.total} | scores ${JSON.stringify(t.result.scores)} | verdict: ${t.result.summary}`).join("\n")}
 Confirm the winner. Normally the highest total wins; if totals are within 2 points, decide by alignment with NHDCL goals and real-world feasibility, and say so.
-Reply JSON only: {"winner":"team name","reason":"3-4 sentences an MC can read aloud","runners":["2nd: team — one line","3rd: team — one line"],"note":"tie-break note or empty"}`
-    });
+Reply JSON only: {"winner":"team name","reason":"3-4 sentences an MC can read aloud","runners":["2nd: team — one line","3rd: team — one line"],"note":"tie-break note or empty"}`, [], 1500);
     const out = parseJSON(text);
     const data = {
       winner: String(out.winner || name(ranked[0])).slice(0, 80),
