@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIM Pitch Arena</title>
+<meta name="description" content="NHDCL's AIM business-idea pitch arena: teams from Team Former pitch by voice or images and an AI judge scores them.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2f2f7,#000);--glass:light-dark(rgb(255 255 255/.72),rgb(28 28 30/.72));--fill:light-dark(rgb(118 118 128/.12),rgb(118 118 128/.24));--sep:light-dark(rgb(60 60 67/.14),rgb(84 84 88/.5));--ink:light-dark(#000,#fff);--mute:light-dark(rgb(60 60 67/.6),rgb(235 235 245/.6));--blue:light-dark(#007aff,#0a84ff);--purple:light-dark(#af52de,#bf5af2);--pink:light-dark(#ff2d55,#ff375f);--green:light-dark(#34c759,#30d158);--orange:light-dark(#ff9500,#ff9f0a);--shadow:light-dark(0 8px 30px rgb(0 0 0/.08),0 8px 30px rgb(0 0 0/.5))}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.47 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;letter-spacing:-.01em;overflow-x:clip;-webkit-font-smoothing:antialiased;min-height:100vh}
+body::before{content:"";position:fixed;inset:-20%;z-index:-1;background:radial-gradient(40% 35% at 15% 10%,color-mix(in srgb,var(--blue) 22%,transparent),transparent 70%),radial-gradient(35% 30% at 90% 20%,color-mix(in srgb,var(--pink) 16%,transparent),transparent 70%),radial-gradient(40% 40% at 70% 95%,color-mix(in srgb,var(--purple) 18%,transparent),transparent 70%)}
+h1,h2,h3{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,sans-serif;font-weight:700;letter-spacing:-.025em;line-height:1.08;margin:0;text-wrap:balance}
+button,input,textarea,select{font:inherit;color:inherit;letter-spacing:inherit}
+button{min-height:44px;border:0;border-radius:999px;background:var(--fill);padding:0 20px;cursor:pointer;font-weight:600;font-size:16px;transition:transform .15s,background .2s}
+button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:2px}
+button.pri{background:var(--blue);color:#fff}
+button:disabled{opacity:.4;cursor:not-allowed;transform:none}
+input,textarea,select{font-size:17px;background:var(--fill);border:0;border-radius:12px;padding:12px 14px;width:100%}
+.band{padding:clamp(16px,3vw,36px) max(4vw,14px)}
+.wrap{max-width:1180px;margin:0 auto}
+.mute{color:var(--mute);font-size:15px}
+.card{background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border:.5px solid var(--sep);border-radius:24px;padding:clamp(18px,2.4vw,28px);box-shadow:var(--shadow)}
+label{display:block;font-size:13px;font-weight:500;color:var(--mute);margin:14px 4px 6px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr)}}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.actions .pri{flex:1 1 220px}
+@keyframes spin{to{transform:rotate(1turn)}}
+@keyframes breathe{50%{scale:1.04}}
+@keyframes talk{0%,100%{scale:1}30%{scale:1.12}60%{scale:.96}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.orb{position:absolute;inset:14px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#fff9,transparent 40%),conic-gradient(from 0deg,#0a84ff,#bf5af2,#ff375f,#ff9f0a,#30d158,#0a84ff);animation:spin 9s linear infinite,breathe 4s ease-in-out infinite;box-shadow:0 0 40px color-mix(in srgb,var(--purple) 45%,transparent)}
+.orb::before,.orb::after{content:"";position:absolute;inset:8%;border-radius:45% 55% 50% 50%;background:conic-gradient(from 90deg,transparent,#5ac8fa99,transparent 40%,#ff2d5599,transparent 75%);mix-blend-mode:screen;animation:spin 5s linear infinite reverse}
+.orb::after{inset:18%;border-radius:55% 45% 52% 48%;background:radial-gradient(circle,#ffffffcc,transparent 65%);animation:breathe 2.6s ease-in-out infinite}
+#edge{position:fixed;inset:0;z-index:50;pointer-events:none;opacity:0;transition:opacity .5s;box-shadow:inset 0 0 0 4px #bf5af2,inset 0 0 40px 8px #0a84ff88,inset 0 0 90px 10px #ff375f55}
+body.listening #edge{opacity:1;animation:edgeglow 2.4s ease-in-out infinite}
+@keyframes edgeglow{50%{box-shadow:inset 0 0 0 4px #0a84ff,inset 0 0 50px 10px #ff375f88,inset 0 0 100px 14px #30d15855}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="edge" aria-hidden="true"></div>
+
+<style>
+#login{min-height:100vh;display:grid;place-items:center;padding:20px}
+#login .card{width:min(420px,100%);text-align:center}
+#login .lorb{width:120px;height:120px;position:relative;margin:4px auto 18px}
+#login .lorb .orb{inset:0}
+#login form{text-align:left}
+#loginErr{color:var(--pink);min-height:22px;margin:10px 4px 0;font-size:15px}
+</style>
+<section id="login" hidden>
+  <div class="card">
+    <div class="lorb"><span class="orb"></span></div>
+    <h1 style="font-size:32px">AIM Pitch Arena</h1>
+    <p class="mute" style="margin:8px 0 6px">Sign in with your Team Former admin account.</p>
+    <form id="loginForm">
+      <label for="lu">Username</label><input id="lu" autocomplete="username" required>
+      <label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password" required>
+      <div id="loginErr" aria-live="polite"></div>
+      <div class="actions" style="margin-top:8px"><button class="pri" id="loginBtn">Sign in</button></div>
+    </form>
+  </div>
+</section>
+
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border-bottom:.5px solid var(--sep)}
+header .wrap{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;padding:12px max(4vw,14px)}
+.brand{display:flex;gap:12px;align-items:center}
+.logo{width:36px;height:36px;border-radius:10px;background:conic-gradient(from 200deg,var(--blue),var(--purple),var(--pink),var(--orange),var(--blue));box-shadow:inset 0 0 0 1px rgb(255 255 255/.25)}
+.brand h1{font-size:21px}
+.brand small{display:block;font-size:13px;font-weight:500;color:var(--mute);letter-spacing:0}
+nav{display:flex;gap:2px;padding:2px;background:var(--fill);border-radius:10px}
+nav button{min-height:36px;border-radius:8px;background:transparent;padding:0 16px;font-size:14px;font-weight:500}
+nav button[aria-current=true]{background:light-dark(#fff,#636366);box-shadow:0 3px 8px rgb(0 0 0/.12);font-weight:600}
+.who{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mute)}
+.who button{min-height:32px;padding:0 12px;font-size:13px}
+#status::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px}
+#status.off::before{background:var(--orange)}
+@media(max-width:640px){nav{order:3;width:100%}nav button{flex:1;padding:0 6px}}
+.view{display:none}.view.on{display:block;animation:rise .35s ease}
+</style>
+<div id="app" hidden>
+<header><div class="wrap">
+  <div class="brand"><div class="logo" aria-hidden="true"></div><div><h1>AIM Pitch Arena</h1><small id="evTitle">NHDCL business ideas · AI judge</small></div></div>
+  <nav>
+    <button data-v="stage" aria-current="true">Stage</button>
+    <button data-v="board">Leaderboard</button>
+    <button data-v="setup">Setup</button>
+  </nav>
+  <div class="who"><span id="status">Connecting…</span><button id="logout">Sign out</button></div>
+</div></header>
+
+<style>
+.teams{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.teams button{flex:none;scroll-snap-align:start;display:flex;gap:8px;align-items:center;background:var(--glass);border:.5px solid var(--sep);min-height:40px;font-size:15px}
+.teams button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:transparent}
+.teams .n{opacity:.6;font-size:13px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--sep)}.dot.done{background:var(--green)}
+.stage{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;margin-top:14px;align-items:start}
+@media(max-width:880px){.stage{grid-template-columns:minmax(0,1fr)}}
+.orbzone{display:grid;justify-items:center;text-align:center;padding:22px 0 8px}
+#micBtn{width:148px;height:148px;padding:0;border-radius:50%;background:transparent;position:relative;display:grid;place-items:center}
+#micBtn:disabled{opacity:.35}
+#micBtn svg{position:relative;width:40px;height:40px;fill:#fff;filter:drop-shadow(0 1px 4px rgb(0 0 0/.3))}
+#micBtn.live .orb{animation:spin 2.4s linear infinite,talk .9s ease-in-out infinite;box-shadow:0 0 70px color-mix(in srgb,var(--pink) 60%,transparent)}
+#micBtn.live svg{opacity:0}
+#timer{font:600 clamp(40px,7vw,56px)/1 -apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.03em;margin-top:14px;white-space:nowrap}
+#timer.over{color:var(--pink)}
+#partial{min-height:28px;font-size:20px;font-weight:600;letter-spacing:-.02em;background:linear-gradient(90deg,var(--blue),var(--purple),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent;text-align:center;padding:6px 8px 0}
+.members{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.members span{background:var(--fill);border-radius:999px;padding:4px 12px;font-size:14px}
+#transcript{min-height:180px;resize:vertical;line-height:1.6}
+.drop{background:var(--fill);border-radius:16px;padding:20px;text-align:center;cursor:pointer;color:var(--mute);font-size:15px}
+.drop b{color:var(--blue);font-weight:600}
+.drop.over{background:color-mix(in srgb,var(--blue) 16%,transparent)}
+.thumbs{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.thumbs figure{margin:0;position:relative;width:104px;height:78px;border-radius:12px;overflow:hidden;box-shadow:var(--shadow)}
+.thumbs img{width:100%;height:100%;object-fit:cover}
+.thumbs button{position:absolute;top:4px;right:4px;min-height:24px;width:24px;padding:0;font-size:15px;line-height:1;background:rgb(0 0 0/.55);color:#fff}
+.langrow{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:10px}
+.langrow select{width:auto;padding:6px 10px;font-size:14px;border-radius:10px}
+</style>
+<main>
+<section class="view on band" id="v-stage"><div class="wrap">
+  <div class="teams" id="teamStrip"></div>
+  <div class="stage">
+    <div class="card">
+      <h2 id="stageTitle" style="font-size:34px">Loading teams…</h2>
+      <div class="members" id="memberList"></div>
+      <div class="orbzone">
+        <button id="micBtn" aria-label="Start speaking"><span class="orb"></span><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v7a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V22h2v-3.1A7 7 0 0 0 19 12h-2z"/></svg></button>
+        <div id="timer">3:00</div>
+        <div class="mute" id="micNote">Tap the orb and start your pitch.</div>
+        <div class="langrow"><label for="lang" style="margin:0">Speech</label><select id="lang"><option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select></div>
+        <div id="partial" aria-live="polite"></div>
+      </div>
+      <div class="row">
+        <div><label for="fName">Team name</label><input id="fName" autocomplete="off" maxlength="60"></div>
+        <div><label for="fIdea">Business idea</label><input id="fIdea" autocomplete="off" maxlength="160"></div>
+      </div>
+      <label for="transcript">Transcript</label>
+      <textarea id="transcript" maxlength="20000" placeholder="Your spoken pitch appears here. You can also type or edit it."></textarea>
+      <label>Slides, sketches or model photos</label>
+      <div class="drop" id="drop" tabindex="0" role="button">Drop images here or <b>Choose Photos</b><input type="file" id="file" accept="image/*" multiple hidden></div>
+      <div class="thumbs" id="thumbs"></div>
+      <p class="mute" style="margin:10px 4px 0;font-size:13px">Images stay on this device until you tap Judge; the AI reads them then.</p>
+      <div class="actions">
+        <button class="pri" id="judgeBtn">Judge this pitch</button>
+        <button id="clearBtn">Clear</button>
+      </div>
+      <p class="mute" id="saveNote" style="margin:10px 4px 0;font-size:13px"></p>
+    </div>
+    <div class="card" id="scorecard"></div>
+  </div>
+</div></section>
+
+<style>
+.ringwrap{display:flex;gap:20px;align-items:center;margin:18px 0 6px;flex-wrap:wrap}
+.ring{width:132px;height:132px;flex:none;position:relative}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font:700 38px/1 -apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,sans-serif;letter-spacing:-.03em;text-align:center}
+.ring b small{display:block;font-size:13px;font-weight:500;color:var(--mute);letter-spacing:0}
+.verdict{flex:1 1 220px;margin:0}
+.bar{margin:12px 0;font-size:15px}
+.bar .t{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px}
+.bar .t span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--mute)}
+.bar .tr{height:8px;background:var(--fill);border-radius:99px;overflow:hidden}
+.bar .tr i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--blue),var(--purple),var(--pink));transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.group{background:var(--fill);border-radius:14px;margin-top:8px;overflow:hidden}
+.group h3{font-size:13px;font-weight:600;color:var(--mute);letter-spacing:0;padding:12px 16px 4px}
+.group ul{list-style:none;margin:0;padding:0 16px 6px}
+.group li{padding:9px 0;border-top:.5px solid var(--sep);font-size:15px}
+.group li:first-child{border-top:0}
+.group p{margin:0;padding:4px 16px 12px;font-size:15px}
+.lb{list-style:none;margin:16px 0 0;padding:0;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border:.5px solid var(--sep);border-radius:20px;overflow:hidden;box-shadow:var(--shadow)}
+.lb li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 18px;border-top:.5px solid var(--sep);cursor:pointer}
+.lb li:first-child{border-top:0}.lb li:hover{background:var(--fill)}
+.rk{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--fill);font-size:15px}
+.lb li:nth-child(1) .rk{background:linear-gradient(135deg,#ffd60a,#ff9f0a);color:#000}
+.lb li:nth-child(2) .rk{background:linear-gradient(135deg,#e5e5ea,#aeaeb2);color:#000}
+.lb li:nth-child(3) .rk{background:linear-gradient(135deg,#ff9f0a,#a2845e);color:#000}
+.lb .nm{font-weight:600}.lb .id{font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb .sc{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.lb .sc b{font-size:24px}.lb .sc small{display:block;font-size:12px;color:var(--mute)}
+.winner{margin-top:20px;position:relative;overflow:hidden;text-align:center;padding:clamp(26px,4vw,44px);isolation:isolate}
+.winner::before{content:"";position:absolute;inset:-40%;background:conic-gradient(from 0deg,#0a84ff33,#bf5af233,#ff375f33,#ff9f0a33,#0a84ff33);animation:spin 14s linear infinite;z-index:-1}
+.winner h2{font-size:clamp(32px,6vw,54px);background:linear-gradient(90deg,var(--blue),var(--purple),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:4px}
+.winner p{max-width:62ch;margin:12px auto 0}
+.winner .group{text-align:left;max-width:560px;margin:18px auto 0}
+</style>
+<section class="view band" id="v-board"><div class="wrap">
+  <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:end">
+    <div><h2 style="font-size:40px">Leaderboard</h2><p class="mute" style="margin:6px 0 0">Scores out of 100, weighted by the rubric in Setup. Tap a team to see its scorecard.</p></div>
+    <button class="pri" id="winBtn">Ask AI to pick the winner</button>
+  </div>
+  <ul class="lb" id="lbBody"></ul>
+  <div id="winner"></div>
+</div></section>
+
+<style>
+.setup{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:880px){.setup{grid-template-columns:minmax(0,1fr)}}
+.rub{display:grid;grid-template-columns:minmax(0,1fr) 86px;gap:10px;align-items:center;padding:8px 0;border-top:.5px solid var(--sep)}
+.rub:first-child{border-top:0}.rub input{text-align:right}
+#rubric{background:var(--fill);border-radius:14px;padding:4px 14px;margin-top:8px}
+#rubric input{background:light-dark(#fff,rgb(118 118 128/.24))}
+</style>
+<section class="view band" id="v-setup"><div class="wrap setup">
+  <div class="card">
+    <h2 style="font-size:26px">Team Former event</h2>
+    <p class="mute">Teams and members come live from Team Former check-ins. Pick the event the pitches are for.</p>
+    <label for="evSel">Event</label><select id="evSel"></select>
+    <p class="mute" id="evInfo" style="margin:12px 4px 0"></p>
+    <label for="pSecs">Pitch time (seconds)</label><input id="pSecs" type="number" min="30" max="1200" value="180">
+    <div class="actions"><button id="resetScores">Reset all scores</button></div>
+    <p class="mute" id="setupMsg" aria-live="polite"></p>
+  </div>
+  <div class="card">
+    <h2 style="font-size:26px">NHDCL goals</h2>
+    <p class="mute">The AI judges against these. One goal per line — starter goals, replace them with the official ones.</p>
+    <textarea id="goals" rows="7"></textarea>
+    <label>Rubric weights (total 100)</label>
+    <div id="rubric"></div>
+    <p class="mute" id="wSum" style="margin:8px 4px 0;font-size:13px"></p>
+    <div class="actions"><button class="pri" id="saveCfg">Save goals and rubric</button></div>
+  </div>
+</div></section>
+</main>
+</div>
+
+<script>
+{
+const SB_URL="https://xkmcmzqadwbvstrkomfm.supabase.co",SB_KEY="sb_publishable_6I3tw_V107xV4FTLdm3WZg_CVOvXBLJ";
+const DEF={goals:["Affordable and adequate housing for Bhutanese families","Efficient facility and estate management of NHDCL properties","Sustainable, climate-resilient and green construction","Digital transformation and AI in NHDCL operations","Financial sustainability and new revenue for NHDCL","Tenant wellbeing, safety and community life"],
+rubric:[{k:"alignment",n:"Alignment with NHDCL goals",w:30},{k:"innovation",n:"Innovation and originality",w:20},{k:"feasibility",n:"Feasibility and cost in Bhutan",w:20},{k:"impact",n:"Impact on residents and NHDCL",w:20},{k:"clarity",n:"Pitch clarity and visuals",w:10}],pitch_seconds:180};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
+let token=store.get("pa_token"),evCode=store.get("pa_code")||"",S=null,cfg={...DEF},cur=null,poll=null,saveT=null,dirty=false,judging=false;
+const imgs={};
+
+async function rpc(fn,args){const r=await fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:"POST",headers:{apikey:SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(args)});if(!r.ok)throw new Error("Network error "+r.status);return r.json()}
+const status=(t,off)=>{$("#status").textContent=t;$("#status").classList.toggle("off",!!off)};
+
+/* login */
+function showLogin(msg){stopPoll();$("#app").hidden=true;$("#login").hidden=false;$("#loginErr").textContent=msg||"";$("#lu").focus()}
+$("#loginForm").onsubmit=async e=>{e.preventDefault();const b=$("#loginBtn");b.disabled=true;$("#loginErr").textContent="";
+  try{const r=await rpc("tf_login",{p_username:$("#lu").value,p_password:$("#lp").value});if(r.error)throw new Error(r.error);token=r.token;store.set("pa_token",token);$("#lp").value="";start()}
+  catch(err){$("#loginErr").textContent=err.message}finally{b.disabled=false}};
+$("#logout").onclick=async()=>{try{await rpc("tf_logout",{p_token:token})}catch{}token=null;store.set("pa_token",null);showLogin()};
+
+/* views */
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>show(b.dataset.v));
+function show(v){document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+v));document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.v===v))}
+
+/* state */
+async function load(){
+  try{const r=await rpc("pa_state",{p_token:token,p_code:evCode});
+    if(r.error==="auth"){token=null;store.set("pa_token",null);return showLogin("Your session ended. Please sign in again.")}
+    if(r.error){S={sessions:r.sessions||[],teams:[]};status(r.error,true);renderAll();return}
+    S=r;cfg={goals:r.config?.goals?.length?r.config.goals:DEF.goals,rubric:r.config?.rubric?.length?r.config.rubric:DEF.rubric,pitch_seconds:r.config?.pitch_seconds||180};
+    status("Live · "+r.me);renderAll();
+  }catch(e){status("Offline — retrying",true)}
+}
+function startPoll(){stopPoll();poll=setInterval(()=>{if(!document.hidden)load()},4000)}
+function stopPoll(){clearInterval(poll)}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&token)load()});
+function start(){$("#login").hidden=true;$("#app").hidden=false;load();startPoll()}
+
+const teams=()=>S?.teams||[];
+const team=()=>teams().find(t=>t.team===cur);
+const tname=t=>t?.name||("Team "+t?.team);
+
+/* team strip + form */
+function renderStrip(){
+  const s=$("#teamStrip");
+  if(!teams().length){s.innerHTML='<p class="mute">No teams yet. They appear here as soon as Team Former assigns them.</p>';return}
+  s.innerHTML=teams().map(t=>`<button data-t="${t.team}" aria-pressed="${cur===t.team}"><span class="dot ${t.result?"done":""}"></span>${esc(tname(t))}<span class="n">${(t.members||[]).length}</span></button>`).join("");
+  s.querySelectorAll("button").forEach(b=>b.onclick=()=>pick(+b.dataset.t));
+}
+function pick(n){if(listening)return;if(dirty)flushSave();cur=n;fillForm(true);renderStrip();renderScore();renderThumbs()}
+function fillForm(force){
+  const t=team();$("#stageTitle").textContent=t?tname(t):(S?"Pick a team":"Loading teams…");
+  $("#memberList").innerHTML=(t?.members||[]).map(m=>`<span>${esc(m)}</span>`).join("")||(t?'<span class="mute" style="background:none;padding:0">No members yet</span>':"");
+  if(force||!dirty){for(const [el,k] of [["#fName","name"],["#fIdea","idea"],["#transcript","transcript"]]){const e=$(el);if(force||(document.activeElement!==e&&!(listening&&k==="transcript")))e.value=t?.[k]||""}}
+  ["#fName","#fIdea","#transcript","#micBtn","#clearBtn"].forEach(s=>$(s).disabled=!t);
+  if(!judging)$("#judgeBtn").disabled=!t;
+}
+["#fName","#fIdea","#transcript"].forEach(s=>$(s).addEventListener("input",()=>{dirty=true;queueSave()}));
+function queueSave(){clearTimeout(saveT);$("#saveNote").textContent="Saving…";saveT=setTimeout(flushSave,800)}
+async function flushSave(){clearTimeout(saveT);const t=team();if(!t)return;dirty=false;
+  try{const r=await rpc("pa_save_pitch",{p_token:token,p_code:S.code,p_team:t.team,p_name:$("#fName").value,p_idea:$("#fIdea").value,p_transcript:$("#transcript").value});
+    if(r.error)throw new Error(r.error);Object.assign(t,{name:$("#fName").value.trim(),idea:$("#fIdea").value.trim(),transcript:$("#transcript").value});$("#saveNote").textContent="Saved";renderStrip();$("#stageTitle").textContent=tname(t)}
+  catch(e){dirty=true;$("#saveNote").textContent="Not saved: "+e.message}}
+$("#clearBtn").onclick=()=>{$("#transcript").value="";dirty=true;queueSave()};
+
+/* speech */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,want=false,listening=false,tick=null,tStart=0;
+$("#lang").value=store.get("pa_lang")||"en-IN";$("#lang").onchange=()=>store.set("pa_lang",$("#lang").value);
+function fmt(s){const n=Math.abs(s);return(s<0?"+":"")+Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0")}
+function resetTimer(){$("#timer").textContent=fmt(cfg.pitch_seconds);$("#timer").classList.remove("over")}
+function runTimer(on){clearInterval(tick);if(!on)return;tStart=Date.now();tick=setInterval(()=>{const l=cfg.pitch_seconds-(Date.now()-tStart)/1000;$("#timer").textContent=fmt(l);$("#timer").classList.toggle("over",l<0)},250)}
+function setListening(on){listening=on;document.body.classList.toggle("listening",on);$("#micBtn").classList.toggle("live",on);$("#micBtn").setAttribute("aria-label",on?"Stop":"Start speaking");
+  $("#micNote").textContent=on?"Listening… tap the orb to finish.":"Tap the orb and start your pitch.";if(!on){$("#partial").textContent="";runTimer(false);if(dirty)flushSave()}}
+function append(txt){const ta=$("#transcript");ta.value=(ta.value.trim()+" "+txt.trim()).trim();dirty=true;queueSave()}
+$("#micBtn").onclick=()=>{
+  if(!SR){$("#micNote").textContent="Voice input needs Chrome, Edge or Safari. Type the pitch below instead.";return}
+  if(want){want=false;try{rec.stop()}catch{}return}
+  want=true;rec=new SR();rec.lang=$("#lang").value;rec.continuous=true;rec.interimResults=true;
+  rec.onresult=e=>{let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)append(r[0].transcript);else interim+=r[0].transcript}$("#partial").textContent=interim};
+  rec.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){want=false;$("#micNote").textContent="Microphone blocked. Allow it in the browser's address bar, or type the pitch."}};
+  rec.onend=()=>{if(want){try{rec.start();return}catch{}}want=false;setListening(false)};
+  try{rec.start();setListening(true);resetTimer();runTimer(true)}catch{want=false;$("#micNote").textContent="The mic could not start. Tap again."}
+};
+
+/* images */
+$("#drop").onclick=()=>$("#file").click();
+$("#drop").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("#file").click()}};
+$("#file").onchange=e=>{addImgs(e.target.files);e.target.value=""};
+["dragover","dragenter"].forEach(ev=>$("#drop").addEventListener(ev,e=>{e.preventDefault();$("#drop").classList.add("over")}));
+["dragleave","drop"].forEach(ev=>$("#drop").addEventListener(ev,e=>{e.preventDefault();$("#drop").classList.remove("over")}));
+$("#drop").addEventListener("drop",e=>addImgs(e.dataTransfer.files));
+async function shrink(f){const bm=await createImageBitmap(f);const k=Math.min(1,1280/Math.max(bm.width,bm.height));const c=document.createElement("canvas");c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext("2d").drawImage(bm,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.82)}
+async function addImgs(list){if(!cur)return;const key=S.code+"-"+cur,a=imgs[key]||(imgs[key]=[]);for(const f of list){if(!f.type.startsWith("image/")||a.length>=6)continue;try{a.push({url:await shrink(f),name:f.name})}catch{}}renderThumbs()}
+function renderThumbs(){const a=imgs[S?.code+"-"+cur]||[];$("#thumbs").innerHTML=a.map((x,i)=>`<figure><img src="${x.url}" alt="${esc(x.name)}"><button data-i="${i}" aria-label="Remove">×</button></figure>`).join("");
+  $("#thumbs").querySelectorAll("button").forEach(b=>b.onclick=()=>{a.splice(+b.dataset.i,1);renderThumbs()})}
+
+/* judge */
+async function api(path,payload){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});let j={};try{j=await r.json()}catch{}if(r.status===401){showLogin("Your session ended. Please sign in again.");throw new Error("Signed out")}if(!r.ok||j.error)throw new Error(j.error||("Server error "+r.status));return j}
+$("#judgeBtn").onclick=async()=>{
+  const t=team();if(!t)return;const pics=(imgs[S.code+"-"+cur]||[]).map(x=>x.url);
+  if(!$("#transcript").value.trim()&&!pics.length){$("#micNote").textContent="Record or type a pitch, or add images, before judging.";return}
+  const btn=$("#judgeBtn");judging=true;btn.disabled=true;btn.textContent="AI judge is thinking…";
+  $("#scorecard").innerHTML='<div class="orbzone"><div style="width:110px;height:110px;position:relative"><span class="orb" style="inset:0;animation:spin 1.6s linear infinite,talk .9s ease-in-out infinite"></span></div><h2 style="font-size:26px;margin-top:18px">Judging…</h2><p class="mute">Reading the pitch'+(pics.length?" and "+pics.length+" image"+(pics.length>1?"s":""):"")+".</p></div>";
+  try{await flushSave();const r=await api("/api/judge",{token,code:S.code,team:t.team,images:pics});t.result=r.result;status("Scored "+tname(t))}
+  catch(e){$("#scorecard").innerHTML='<h2 style="font-size:28px">Could not judge</h2><p class="mute"></p>';$("#scorecard p").textContent=e.message;judging=false;btn.disabled=false;btn.textContent="Judge this pitch";return}
+  judging=false;btn.disabled=false;btn.textContent="Judge this pitch";renderAll();
+};
+const list=a=>a?.length?"<ul>"+a.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul>":'<p class="mute">None noted.</p>';
+const grp=(h,a)=>`<div class="group"><h3>${h}</h3>${list(a)}</div>`;
+const ring=v=>{const r=52,c=2*Math.PI*r,p=Math.max(0,Math.min(100,+v||0));return `<div class="ring"><svg viewBox="0 0 120 120"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a84ff"/><stop offset=".5" stop-color="#bf5af2"/><stop offset="1" stop-color="#ff375f"/></linearGradient></defs><circle cx="60" cy="60" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".12" stroke-width="13"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="url(#rg)" stroke-width="13" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-p/100)}"/></svg><b><span>${p}<small>of 100</small></span></b></div>`};
+function renderScore(){if(judging)return;const t=team();
+  if(!t){$("#scorecard").innerHTML='<h2 style="font-size:28px">Scorecard</h2><p class="mute">Pick a team above to start its pitch.</p>';return}
+  const r=t.result;
+  $("#scorecard").innerHTML=r?`<p class="mute" style="margin:0 0 4px">Scorecard</p><h2 style="font-size:30px">${esc(tname(t))}</h2>${t.idea?`<p class="mute" style="margin:6px 0 0">${esc(t.idea)}</p>`:""}
+  <div class="ringwrap">${ring(r.total)}<p class="verdict">${esc(r.summary)}</p></div>
+  ${cfg.rubric.map(c=>{const v=Math.max(0,Math.min(10,+r.scores?.[c.k]||0));return `<div class="bar"><div class="t"><span>${esc(c.n)}</span><span>${v.toFixed(1)} · ${+c.w}%</span></div><div class="tr"><i style="width:${v*10}%"></i></div></div>`}).join("")}
+  ${grp("NHDCL goals it serves",r.goals_matched)}${grp("Strengths",r.strengths)}${grp("Risks",r.risks)}${grp("Questions from the judge",r.questions)}
+  ${r.visual_notes?`<div class="group"><h3>What the AI saw in ${+r.images||0} image${r.images===1?"":"s"}</h3><p>${esc(r.visual_notes)}</p></div>`:""}`
+  :`<p class="mute" style="margin:0 0 4px">Scorecard</p><h2 style="font-size:30px">Waiting for the pitch</h2><div class="ringwrap">${ring(0)}<p class="verdict mute">After the pitch, tap <b>Judge this pitch</b>. The AI scores it against the NHDCL goals and this rubric.</p></div>${cfg.rubric.map(c=>`<div class="bar"><div class="t"><span>${esc(c.n)}</span><span>${+c.w}%</span></div><div class="tr"><i style="width:0"></i></div></div>`).join("")}`}
+
+/* leaderboard */
+const ranked=()=>teams().filter(t=>t.result).sort((a,b)=>b.result.total-a.result.total||(+b.result.scores?.alignment||0)-(+a.result.scores?.alignment||0));
+function renderBoard(){const r=ranked();
+  $("#lbBody").innerHTML=r.length?r.map((t,i)=>`<li data-t="${t.team}" tabindex="0"><span class="rk">${i+1}</span><div><div class="nm">${esc(tname(t))}</div><div class="id">${esc(t.idea||"No idea title")} · ${(t.members||[]).length} members</div></div><div class="sc"><b>${+t.result.total}</b><small>Alignment ${(+t.result.scores?.alignment||0).toFixed(1)}</small></div></li>`).join(""):'<li style="cursor:default;grid-template-columns:1fr"><span class="mute">No pitches judged yet.</span></li>';
+  $("#lbBody").querySelectorAll("li[data-t]").forEach(li=>{const go=()=>{show("stage");pick(+li.dataset.t)};li.onclick=go;li.onkeydown=e=>{if(e.key==="Enter")go()}});
+  if($("#winBtn").textContent.startsWith("Ask"))$("#winBtn").disabled=r.length<2;
+  const w=S?.winner;$("#winner").innerHTML=w?.winner?`<div class="card winner"><p class="mute" style="margin:0 0 8px">The AI judge's decision</p><h2>${esc(w.winner)}</h2><p>${esc(w.reason)}</p>${w.runners?.length?grp("Runners-up",w.runners):""}${w.note?`<p class="mute" style="font-size:14px">${esc(w.note)}</p>`:""}</div>`:"";
+}
+$("#winBtn").onclick=async()=>{const b=$("#winBtn");b.disabled=true;b.textContent="Deliberating…";
+  try{const r=await api("/api/winner",{token,code:S.code});S.winner=r.winner}catch(e){status("Winner: "+e.message,true)}
+  b.textContent="Ask AI to pick the winner";renderBoard()};
+
+/* setup */
+function renderSetup(){
+  const sel=$("#evSel");const ss=S?.sessions||[];
+  if(document.activeElement!==sel)sel.innerHTML=ss.map(s=>`<option value="${esc(s.code)}">${esc(s.title)} (${esc(s.code)})</option>`).join("");
+  if(S?.code)sel.value=S.code;
+  $("#evTitle").textContent=S?.title?S.title:"NHDCL business ideas · AI judge";
+  if(S?.code){const people=teams().reduce((n,t)=>n+(t.members||[]).length,0);$("#evInfo").textContent=`${S.num_teams} teams · ${people} people assigned${S.waiting?` · ${S.waiting} waiting for a team`:""} · ${S.status==="assigned"?"teams formed":"check-in "+S.status}`}
+  if($("#v-setup").contains(document.activeElement))return;
+  $("#goals").value=cfg.goals.join("\n");$("#pSecs").value=cfg.pitch_seconds;
+  $("#rubric").innerHTML=cfg.rubric.map((r,i)=>`<div class="rub"><label for="w${i}" style="margin:0;color:var(--ink);font-size:16px;font-weight:400">${esc(r.n)}</label><input id="w${i}" type="number" min="0" max="100" value="${+r.w}"></div>`).join("");
+  $("#rubric").querySelectorAll("input").forEach(i=>i.oninput=sumW);sumW();
+}
+function sumW(){const s=[...$("#rubric").querySelectorAll("input")].reduce((a,i)=>a+(+i.value||0),0);$("#wSum").textContent="Total: "+s+(s===100?"":" — should add up to 100")}
+async function saveConfig(c){const r=await rpc("pa_save_config",{p_token:token,p_code:S.code,p_goals:c.goals,p_rubric:c.rubric,p_seconds:c.pitch_seconds});if(r.error)throw new Error(r.error);cfg=c}
+$("#saveCfg").onclick=async()=>{const goals=$("#goals").value.split("\n").map(s=>s.trim()).filter(Boolean);
+  const rubric=cfg.rubric.map((r,i)=>({...r,w:Math.max(0,+$("#w"+i).value||0)}));
+  try{await saveConfig({goals:goals.length?goals:DEF.goals,rubric,pitch_seconds:Math.max(30,+$("#pSecs").value||180)});$("#setupMsg").textContent="Saved.";renderAll()}catch(e){$("#setupMsg").textContent="Not saved: "+e.message}};
+$("#pSecs").onchange=()=>saveConfig({...cfg,pitch_seconds:Math.max(30,Math.min(1200,+$("#pSecs").value||180))}).then(()=>{$("#setupMsg").textContent="Pitch time saved.";resetTimer()}).catch(e=>$("#setupMsg").textContent="Not saved: "+e.message);
+$("#evSel").onchange=()=>{evCode=$("#evSel").value;store.set("pa_code",evCode);cur=null;load()};
+$("#resetScores").onclick=async()=>{const b=$("#resetScores");if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Tap again to confirm";setTimeout(()=>{b.dataset.sure="";b.textContent="Reset all scores"},4000);return}
+  b.dataset.sure="";b.textContent="Reset all scores";try{const r=await rpc("pa_reset",{p_token:token,p_code:S.code});if(r.error)throw new Error(r.error);$("#setupMsg").textContent="Scores cleared.";load()}catch(e){$("#setupMsg").textContent=e.message}};
+
+function renderAll(){if(cur&&!team())cur=null;if(!cur&&teams().length)cur=teams()[0].team;renderStrip();fillForm(false);renderScore();renderSetup();renderBoard();if(!listening)resetTimer()}
+
+if(token)start();else showLogin();
+}
+</script>
+</body>
+</html>
