@@ -2,7 +2,11 @@
 // every Pitch Arena database function checks the Team Former admin token itself.
 export const SB_URL = process.env.SUPABASE_URL || "https://xkmcmzqadwbvstrkomfm.supabase.co";
 export const SB_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6I3tw_V107xV4FTLdm3WZg_CVOvXBLJ";
-export const MODEL = process.env.JUDGE_MODEL || "anthropic/claude-sonnet-5.5";
+// Free model (no cost per token) for text pitches and the winner decision.
+export const MODEL = process.env.JUDGE_MODEL || "nvidia/nemotron-3.5-lightning-free";
+// The free model cannot see images, so pitches with slides/photos use the
+// cheapest vision model (a fraction of a cent, covered by Vercel's free monthly AI credit).
+export const VISION_MODEL = process.env.JUDGE_VISION_MODEL || "anthropic/claude-haiku-5.5";
 
 export const DEF = {
   goals: [
@@ -40,11 +44,15 @@ export function cfgOf(state) {
   };
 }
 
+// Reasoning models may think aloud before the JSON, so strip <think> blocks and
+// code fences, then take the last parseable {...} object in the reply.
 export function parseJSON(text) {
-  const s = String(text || "");
-  const i = s.indexOf("{"), j = s.lastIndexOf("}");
-  if (i < 0 || j <= i) throw new Error("The AI did not return a scorecard");
-  return JSON.parse(s.slice(i, j + 1));
+  const s = String(text || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/```(?:json)?/gi, "");
+  const end = s.lastIndexOf("}");
+  for (let i = s.lastIndexOf("{", end); i >= 0; i = s.lastIndexOf("{", i - 1)) {
+    try { const v = JSON.parse(s.slice(i, end + 1)); if (v && typeof v === "object") return v; } catch {}
+  }
+  throw new Error("The AI did not return a scorecard — try Judge again");
 }
 
 export const arr = v => [].concat(v || []).map(x => String(x)).slice(0, 8);
