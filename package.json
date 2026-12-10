@@ -1,0 +1,9 @@
+{
+  "name": "aim-pitch-arena",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NHDCL's AIM pitch arena: AI-judged business-idea pitches for teams from Team Former",
+  "engines": { "node": ">=20" },
+  "dependencies": { "ai": "7.1.4" }
+}
