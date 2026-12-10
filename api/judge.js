@@ -1,5 +1,4 @@
-import { generateText } from "ai";
-import { rpc, MODEL, VISION_MODEL, cfgOf, parseJSON, arr, body } from "./_lib.js";
+import { rpc, askAI, cfgOf, parseJSON, arr, body } from "./_lib.js";
 
 export const config = { maxDuration: 60 };
 
@@ -38,18 +37,7 @@ ${pics.length ? `${pics.length} image(s) are attached: slides, sketches or photo
 Reply with JSON only, in this shape:
 {"scores":{${cfg.rubric.map(r => `"${r.k}":0`).join(",")}},"summary":"2-3 sentence verdict","goals_matched":["goal text"],"strengths":["..."],"risks":["..."],"questions":["question a judge would ask"],"visual_notes":"what the images show, or empty"}`;
 
-    const model = pics.length ? VISION_MODEL : MODEL;
-    const { text } = await generateText({
-      model,
-      maxOutputTokens: 6000,
-      messages: [{
-        role: "user",
-        content: [
-          { type: "text", text: prompt },
-          ...pics.map(d => ({ type: "file", mediaType: "image/jpeg", data: d.replace(/^data:[^,]+,/, "") }))
-        ]
-      }]
-    });
+    const { text, model } = await askAI(prompt, pics, 4000);
     const out = parseJSON(text);
     const scores = {};
     for (const r of cfg.rubric) scores[r.k] = Math.max(0, Math.min(10, Number(out.scores?.[r.k]) || 0));
