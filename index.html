@@ -434,7 +434,7 @@ $("#judgeBtn").onclick=async()=>{
   const btn=$("#judgeBtn");judging=true;btn.disabled=true;btn.textContent="AI judge is thinking…";
   $("#scorecard").innerHTML='<div class="orbzone"><div style="width:110px;height:110px;position:relative"><span class="orb" style="inset:0;animation:spin 1.6s linear infinite,talk .9s ease-in-out infinite"></span></div><h2 style="font-size:26px;margin-top:18px">Judging…</h2><p class="mute" id="judgeMsg"></p></div>';
   $("#judgeMsg").textContent="Reading the pitch"+(pics.length?" and "+pics.length+" image"+(pics.length>1?"s":""):"")+" with the free AI on this device.";
-  const progress=p=>{$("#judgeMsg").textContent="First time on this device: downloading Chrome's free AI model… "+Math.round(p*100)+"%"};
+  const progress=()=>{};
   let deviceErr="";
   try{
     await flushSave();
