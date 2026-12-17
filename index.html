@@ -169,6 +169,7 @@ nav button[aria-current=true]{background:light-dark(#fff,#636366);box-shadow:0 3
 .ring b{position:absolute;inset:0;display:grid;place-items:center;font:700 38px/1 -apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,sans-serif;letter-spacing:-.03em;text-align:center}
 .ring b small{display:block;font-size:13px;font-weight:500;color:var(--mute);letter-spacing:0}
 .verdict{flex:1 1 220px;margin:0}
+.bar .ev{margin:6px 0 0;font-size:13px;line-height:1.4;color:var(--mute)}
 .bar{margin:12px 0;font-size:15px}
 .bar .t{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px}
 .bar .t span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--mute)}
@@ -398,31 +399,60 @@ async function deviceAsk(promptText,imageUrls,schema,onProgress){
 function parseOut(text){const s=String(text||"").replace(/```(?:json)?/gi,"");try{return JSON.parse(s)}catch{}const i=s.indexOf("{"),j=s.lastIndexOf("}");if(i>=0&&j>i)return JSON.parse(s.slice(i,j+1));throw new Error("The AI did not return a scorecard — press Judge again")}
 const strs=v=>[].concat(v||[]).map(String).slice(0,8);
 const strArr={type:"array",items:{type:"string"},maxItems:5};
-function judgePrompt(t,transcript,nImg){return `You are the impartial AI judge at "NHDCL's AIM", a business-idea pitch event for the National Housing Development Corporation Ltd (NHDCL), Bhutan.
+/* AI judge v2: NHDCL context, banded rubric, evidence per criterion, separate image read, calibration across teams, sanity retry */
+const NHDCL_CTX=`NHDCL (National Housing Development Corporation Ltd) is Bhutan's state-owned housing company. It builds and rents affordable homes to Bhutanese families, manages housing colonies and estates across the dzongkhags, and maintains its buildings. Ideas are judged for Bhutan: a small market, mountain terrain, imported building materials, cold winters, monsoon rains and landslides, limited budgets, Gross National Happiness values, and staff who may be new to digital tools.`;
+const ANCHORS={
+ alignment:"0-2 no link to any NHDCL goal; 3-4 loose or generic link; 5-6 clearly serves one goal; 7-8 directly serves one goal strongly or several well; 9-10 squarely advances core NHDCL goals with a clear line from idea to outcome",
+ innovation:"0-2 already common or copied as-is; 3-4 small tweak of a known idea; 5-6 known idea applied freshly to NHDCL; 7-8 original approach for Bhutan; 9-10 genuinely new and inventive",
+ feasibility:"0-2 not workable in Bhutan or no plan; 3-4 big unaddressed blockers (cost, skills, approvals, supply); 5-6 workable but key costs or steps missing; 7-8 realistic plan with rough cost and steps; 9-10 clear low-risk plan, costed, could pilot within a year",
+ impact:"0-2 negligible benefit; 3-4 small or unclear benefit; 5-6 real benefit for some residents or one NHDCL function; 7-8 large benefit for many residents or clear savings or revenue; 9-10 transformative and measurable",
+ clarity:"0-2 confusing or incomplete; 3-4 hard to follow; 5-6 understandable with gaps; 7-8 clear problem, solution and ask; 9-10 compelling and well structured, visuals support it"};
+const GENERIC_ANCHOR="0-2 very weak; 3-4 weak; 5-6 adequate; 7-8 strong; 9-10 exceptional";
+function calibrationLines(t){return teams().filter(x=>x.result&&x.team!==t.team).slice(0,8).map(x=>`- ${tname(x)} (${x.idea||"idea not given"}): total ${x.result.total}; ${cfg.rubric.map(r=>r.k+" "+(+x.result.scores?.[r.k]||0).toFixed(1)).join(", ")}`).join("\n")}
+function judgePrompt(t,transcript,visual){const words=(transcript.match(/\S+/g)||[]).length,cal=calibrationLines(t);return `You are the impartial head judge at "NHDCL's AIM", a business-idea pitch event.
+${NHDCL_CTX}
+
 NHDCL goals:
 ${cfg.goals.map((g,i)=>(i+1)+". "+g).join("\n")}
 
-Score this team on each criterion from 0 to 10 (decimals allowed). Be fair, specific and consistent; a vague or off-goal idea scores low on alignment. Do not reward length. If the transcript has speech-recognition errors, judge the meaning.
-Criteria (key: name): ${cfg.rubric.map(r=>r.k+": "+r.n).join("; ")}
-
+How to score: for each criterion first write one short line of evidence from the pitch (what the team actually said or showed), then give a score from 0 to 10 (one decimal) using the bands below. Most decent pitches land between 4 and 7; give 8 or more only with clear evidence, and below 3 when the pitch does not address the criterion at all. Judge the idea, not polish or length. The transcript comes from speech recognition: fix obvious mishearings in your head and judge the meaning. If something was not said, do not assume it.
+Criteria:
+${cfg.rubric.map(r=>`- ${r.k} (${r.n}, weight ${r.w}%): ${ANCHORS[r.k]||GENERIC_ANCHOR}`).join("\n")}
+${cal?`\nTeams already scored, for consistency (score this team on the same scale; do not copy their numbers):\n${cal}\n`:""}
 Team: ${tname(t)}
 Members: ${(t.members||[]).join(", ")||"not given"}
 Idea title: ${t.idea||"not given"}
-Pitch transcript:
+Pitch transcript (${words} words):
 """${transcript||"(no spoken pitch; judge from the images)"}"""
-${nImg?nImg+" image(s) are attached: slides, sketches or photos of a model. Use what they show.":"No images."}
+${visual?`What the team showed (slides, sketches or a model), as read by the AI:\n"""${visual}"""`:"No images were shown."}
 
-Reply with JSON only: scores (one number 0-10 per criterion key), summary (2-3 sentence verdict), goals_matched, strengths, risks, questions (a judge's questions), visual_notes (what the images show, or empty).`}
+Reply in JSON: criteria (one entry per criterion key, each with evidence and score), summary (2-3 sentence verdict a judge would say aloud), goals_matched (the NHDCL goals it serves, in the goals' own words), strengths, risks (the biggest practical risks in Bhutan), questions (2-3 sharp questions a judge would ask).`}
+function judgeSchema(){return {type:"object",required:["criteria","summary","goals_matched","strengths","risks","questions"],properties:{
+  criteria:{type:"object",required:cfg.rubric.map(r=>r.k),properties:Object.fromEntries(cfg.rubric.map(r=>[r.k,{type:"object",required:["evidence","score"],properties:{evidence:{type:"string",maxLength:220},score:{type:"number",minimum:0,maximum:10}}}]))},
+  summary:{type:"string"},goals_matched:strArr,strengths:strArr,risks:strArr,questions:strArr}}}
+async function readImagesOnDevice(pics){
+  if(!pics.length||(await deviceAvail(true))==="unavailable")return "";
+  const schema={type:"object",required:["notes"],properties:{notes:{type:"string",maxLength:900}}};
+  const {text}=await deviceAsk(`These are ${pics.length} image(s) from a business-idea pitch to NHDCL, Bhutan's state housing company: slides, sketches or photos of a physical model. Describe factually what they show: titles, key text and numbers, diagrams, the product or building design, materials, costs or timelines. Do not judge. Reply in JSON: notes (under 120 words).`,pics,schema,null);
+  try{return String(parseOut(text).notes||"").trim()}catch{return ""}
+}
+const lazyScores=v=>{const xs=Object.values(v);return xs.length>1&&(xs.every(x=>x===xs[0])||xs.every(x=>x>=9.5)||xs.every(x=>x<=0.5))};
 async function judgeOnDevice(t,pics,progress){
-  const schema={type:"object",required:["scores","summary","goals_matched","strengths","risks","questions","visual_notes"],properties:{
-    scores:{type:"object",required:cfg.rubric.map(r=>r.k),properties:Object.fromEntries(cfg.rubric.map(r=>[r.k,{type:"number",minimum:0,maximum:10}]))},
-    summary:{type:"string"},goals_matched:strArr,strengths:strArr,risks:strArr,questions:strArr,visual_notes:{type:"string"}}};
-  const {text,images}=await deviceAsk(judgePrompt(t,$("#transcript").value.trim(),pics.length),pics,schema,progress);
-  const out=parseOut(text),scores={};
-  for(const r of cfg.rubric)scores[r.k]=Math.max(0,Math.min(10,Number(out.scores?.[r.k])||0));
-  const result={scores,total:Math.round(cfg.rubric.reduce((s,r)=>s+(scores[r.k]/10)*(+r.w||0),0)),
+  const transcript=$("#transcript").value.trim();
+  let visual="";
+  if(pics.length){$("#judgeMsg").textContent="Reading "+pics.length+" image"+(pics.length>1?"s":"")+"…";visual=await readImagesOnDevice(pics)}
+  $("#judgeMsg").textContent="Scoring against the NHDCL goals…";
+  let out,scores,ev,tries=0;
+  do{
+    tries++;
+    const {text}=await deviceAsk(judgePrompt(t,transcript,visual),[],judgeSchema(),progress);
+    out=parseOut(text);scores={};ev={};
+    for(const r of cfg.rubric){const c=out.criteria?.[r.k]||{};scores[r.k]=Math.round(Math.max(0,Math.min(10,Number(c.score)||0))*10)/10;ev[r.k]=String(c.evidence||"").slice(0,240)}
+    if(tries===1&&lazyScores(scores))$("#judgeMsg").textContent="Double-checking the scores…";
+  }while(tries<2&&lazyScores(scores));
+  const result={scores,evidence:ev,total:Math.round(cfg.rubric.reduce((s,r)=>s+(scores[r.k]/10)*(+r.w||0),0)),
     summary:String(out.summary||"").slice(0,1200),goals_matched:strs(out.goals_matched),strengths:strs(out.strengths),risks:strs(out.risks),questions:strs(out.questions),
-    visual_notes:images?String(out.visual_notes||"").slice(0,1200):"",images,model:"chrome/gemini-nano (on-device, free)",by:S.me,at:Date.now()};
+    visual_notes:visual.slice(0,1200),images:visual?pics.length:0,model:"chrome/gemini-nano (on-device, free) · judge v2",by:S.me,at:Date.now()};
   const saved=await rpc("pa_save_result",{p_token:token,p_code:S.code,p_team:t.team,p_result:result});
   if(saved.error==="auth"){showLogin("Your session ended. Please sign in again.");throw new Error("Signed out")}
   if(saved.error)throw new Error(saved.error);
@@ -433,7 +463,7 @@ $("#judgeBtn").onclick=async()=>{
   if(!$("#transcript").value.trim()&&!pics.length){$("#micNote").textContent="Record or type a pitch, or add images, before judging.";return}
   const btn=$("#judgeBtn");judging=true;btn.disabled=true;btn.textContent="AI judge is thinking…";
   $("#scorecard").innerHTML='<div class="orbzone"><div style="width:110px;height:110px;position:relative"><span class="orb" style="inset:0;animation:spin 1.6s linear infinite,talk .9s ease-in-out infinite"></span></div><h2 style="font-size:26px;margin-top:18px">Judging…</h2><p class="mute" id="judgeMsg"></p></div>';
-  $("#judgeMsg").textContent="Reading the pitch"+(pics.length?" and "+pics.length+" image"+(pics.length>1?"s":""):"")+" with the free AI on this device.";
+  $("#judgeMsg").textContent="Reading the pitch…";
   const progress=()=>{};
   let deviceErr="";
   try{
@@ -457,7 +487,7 @@ function renderScore(){if(judging)return;const t=team();
   const r=t.result;
   $("#scorecard").innerHTML=r?`<p class="mute" style="margin:0 0 4px">Scorecard</p><h2 style="font-size:30px">${esc(tname(t))}</h2>${t.idea?`<p class="mute" style="margin:6px 0 0">${esc(t.idea)}</p>`:""}
   <div class="ringwrap">${ring(r.total)}<p class="verdict">${esc(r.summary)}</p></div>
-  ${cfg.rubric.map(c=>{const v=Math.max(0,Math.min(10,+r.scores?.[c.k]||0));return `<div class="bar"><div class="t"><span>${esc(c.n)}</span><span>${v.toFixed(1)} · ${+c.w}%</span></div><div class="tr"><i style="width:${v*10}%"></i></div></div>`}).join("")}
+  ${cfg.rubric.map(c=>{const v=Math.max(0,Math.min(10,+r.scores?.[c.k]||0));return `<div class="bar"><div class="t"><span>${esc(c.n)}</span><span>${v.toFixed(1)} · ${+c.w}%</span></div><div class="tr"><i style="width:${v*10}%"></i></div>${r.evidence?.[c.k]?`<p class="ev">${esc(r.evidence[c.k])}</p>`:""}</div>`}).join("")}
   ${grp("NHDCL goals it serves",r.goals_matched)}${grp("Strengths",r.strengths)}${grp("Risks",r.risks)}${grp("Questions from the judge",r.questions)}
   ${r.visual_notes?`<div class="group"><h3>What the AI saw in ${+r.images||0} image${r.images===1?"":"s"}</h3><p>${esc(r.visual_notes)}</p></div>`:""}`
   :`<p class="mute" style="margin:0 0 4px">Scorecard</p><h2 style="font-size:30px">Waiting for the pitch</h2><div class="ringwrap">${ring(0)}<p class="verdict mute">After the pitch, tap <b>Judge this pitch</b>. The AI scores it against the NHDCL goals and this rubric.</p></div>${cfg.rubric.map(c=>`<div class="bar"><div class="t"><span>${esc(c.n)}</span><span>${+c.w}%</span></div><div class="tr"><i style="width:0"></i></div></div>`).join("")}`}
