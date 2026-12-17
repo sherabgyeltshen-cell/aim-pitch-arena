@@ -95,7 +95,7 @@ nav button[aria-current=true]{background:light-dark(#fff,#636366);box-shadow:0 3
     <button data-v="board">Leaderboard</button>
     <button data-v="setup">Setup</button>
   </nav>
-  <div class="who"><span id="status">Connecting…</span><button id="logout">Sign out</button></div>
+  <div class="who"><span id="status">Connecting…</span><button id="sfxBtn" aria-pressed="true" title="Sound effects">Sound on</button><button id="logout">Sign out</button></div>
 </div></header>
 
 <style>
@@ -380,7 +380,7 @@ function renderStrip(){
   s.innerHTML=teams().map(t=>`<button data-t="${t.team}" aria-pressed="${cur===t.team}"><span class="dot ${t.result?"done":""}"></span>${tlab(t)}<span class="n">${(t.members||[]).length}</span></button>`).join("");
   s.querySelectorAll("button").forEach(b=>b.onclick=()=>pick(+b.dataset.t));
 }
-function pick(n){if(listening)return;if(dirty)flushSave();cur=n;fillForm(true);renderStrip();renderScore();renderThumbs()}
+function pick(n){if(listening)return;if(n!==cur)SFX.tap();if(dirty)flushSave();cur=n;fillForm(true);renderStrip();renderScore();renderThumbs()}
 function fillForm(force){
   const t=team();$("#stageTitle").textContent=t?tfull(t):(S?"Pick a team":"Loading teams…");
   $("#memberList").innerHTML=(t?.members||[]).map(m=>`<span>${esc(m)}</span>`).join("")||(t?'<span class="mute" style="background:none;padding:0">No members yet</span>':"");
@@ -398,12 +398,58 @@ $("#clearBtn").onclick=()=>{$("#transcript").value="";dirty=true;queueSave()};
 
 /* speech */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let rec=null,want=false,listening=false,tick=null,tStart=0;
+/* Siri-style sound effects: original glassy chimes made live with Web Audio (no files) */
+const SFX=(()=>{let ac=null,out=null,on=true;try{on=localStorage.getItem("pa_sfx")!=="off"}catch{}
+  function ctx(){if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;ac=new C();
+      out=ac.createGain();out.gain.value=.95;
+      const comp=ac.createDynamicsCompressor();out.connect(comp);comp.connect(ac.destination);
+      /* small airy room: decaying stereo noise as an impulse response */
+      const len=ac.sampleRate*1.4,ir=ac.createBuffer(2,len,ac.sampleRate);
+      for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3.2)}
+      const rv=ac.createConvolver();rv.buffer=ir;const wet=ac.createGain();wet.gain.value=.32;rv.connect(wet);wet.connect(out);out.rv=rv}
+    if(ac.state==="suspended")ac.resume();return ac}
+  /* one glassy note: sine body + quiet octave shimmer, soft attack, long tail */
+  function note(f,at,dur=.5,g=.16,{type="sine",glide=0,attack=.012}={}){const a=ctx();if(!a)return;const t=a.currentTime+at;
+    for(const [mul,lv,ty] of [[1,1,type],[2,.22,"sine"],[1.003,.35,"triangle"]]){const o=a.createOscillator(),v=a.createGain();
+      o.type=ty;o.frequency.setValueAtTime(f*mul,t);if(glide)o.frequency.exponentialRampToValueAtTime(f*mul*glide,t+dur*.6);
+      v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g*lv,t+attack);v.gain.exponentialRampToValueAtTime(.0001,t+dur);
+      o.connect(v);v.connect(out);v.connect(out.rv);o.start(t);o.stop(t+dur+.05)}}
+  function swell(fs,at,dur,g=.07){const a=ctx();if(!a)return;const t=a.currentTime+at;
+    for(const f of fs){const o=a.createOscillator(),v=a.createGain();o.type="sine";o.frequency.value=f;
+      v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g,t+dur*.45);v.gain.exponentialRampToValueAtTime(.0001,t+dur);
+      o.connect(v);v.connect(out);v.connect(out.rv);o.start(t);o.stop(t+dur+.05)}}
+  function whoosh(at=0,dur=.9,g=.22){const a=ctx();if(!a)return;const t=a.currentTime+at,n=a.sampleRate*dur,b=a.createBuffer(1,n,a.sampleRate),d=b.getChannelData(0);
+    for(let i=0;i<n;i++)d[i]=Math.random()*2-1;const s=a.createBufferSource();s.buffer=b;
+    const bp=a.createBiquadFilter();bp.type="bandpass";bp.Q.value=1.2;bp.frequency.setValueAtTime(250,t);bp.frequency.exponentialRampToValueAtTime(2400,t+dur*.8);
+    const v=a.createGain();v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(g,t+dur*.55);v.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    s.connect(bp);bp.connect(v);v.connect(out);v.connect(out.rv);s.start(t);s.stop(t+dur)}
+  const E5=659.25,Gs5=830.61,B5=987.77,E6=1318.5;
+  const S={
+    listen(){note(E5,0,.45,.15,{glide:1.02});note(B5,.085,.6,.15,{glide:1.02});note(E6,.17,.5,.05)},   /* rising: mic on */
+    done(){note(B5,0,.45,.14);note(E5,.09,.6,.14,{glide:.99})},                                        /* falling: mic off */
+    tap(){note(1567.98,0,.18,.05)},
+    timeup(){note(B5,0,.3,.1);note(B5,.2,.45,.1)},
+    think(){swell([440,554.37,659.25],0,1.2,.045)},
+    success(){[523.25,659.25,783.99,1046.5].forEach((f,i)=>note(f,i*.07,.7,.12));note(2093,.3,.9,.03)},
+    error(){note(392,0,.35,.12,{type:"triangle"});note(311.13,.12,.55,.12,{type:"triangle"})},
+    count(n){note(n===1?B5:Gs5,0,.35,.13)},
+    rise(){whoosh(0,1,.18);note(E5,.75,.5,.08)},
+    drum(){swell([196,246.94,293.66],0,2.6,.05)},
+    champion(){whoosh(0,.7,.16);[523.25,659.25,783.99,1046.5,1318.5].forEach((f,i)=>note(f,.05+i*.08,1.4,.11));swell([261.63,392,523.25,659.25],.1,2.4,.05);
+      [2093,2637,3136,3520,2637,4186].forEach((f,i)=>note(f,.55+i*.11,.5,.025))}
+  };
+  const api={get on(){return on},set on(v){on=!!v;try{localStorage.setItem("pa_sfx",on?"on":"off")}catch{}}};
+  for(const k in S)api[k]=(...a)=>{if(on)try{S[k](...a)}catch{}};
+  api.unlock=()=>ctx();
+  return api})();
+const sfxBtn=()=>{const b=$("#sfxBtn");if(b){b.textContent=SFX.on?"Sound on":"Sound off";b.setAttribute("aria-pressed",String(SFX.on))}};
+$("#sfxBtn").onclick=()=>{SFX.on=!SFX.on;sfxBtn();SFX.unlock();SFX.tap()};sfxBtn();
+let rec=null,want=false,listening=false,tick=null,tStart=0,overDone=false;
 $("#lang").value=store.get("pa_lang")||"en-IN";$("#lang").onchange=()=>store.set("pa_lang",$("#lang").value);
 function fmt(s){const n=Math.abs(s);return(s<0?"+":"")+Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0")}
 function resetTimer(){$("#timer").textContent=fmt(cfg.pitch_seconds);$("#timer").classList.remove("over")}
-function runTimer(on){clearInterval(tick);if(!on)return;tStart=Date.now();tick=setInterval(()=>{const l=cfg.pitch_seconds-(Date.now()-tStart)/1000;$("#timer").textContent=fmt(l);$("#timer").classList.toggle("over",l<0)},250)}
-function setListening(on){listening=on;document.body.classList.toggle("listening",on);$("#micBtn").classList.toggle("live",on);$("#micBtn").setAttribute("aria-label",on?"Stop":"Start speaking");
+function runTimer(on){clearInterval(tick);if(!on)return;tStart=Date.now();overDone=false;tick=setInterval(()=>{const l=cfg.pitch_seconds-(Date.now()-tStart)/1000;$("#timer").textContent=fmt(l);$("#timer").classList.toggle("over",l<0);if(l<0&&!overDone){overDone=true;SFX.timeup()}},250)}
+function setListening(on){if(on!==listening)(on?SFX.listen:SFX.done)();listening=on;document.body.classList.toggle("listening",on);$("#micBtn").classList.toggle("live",on);$("#micBtn").setAttribute("aria-label",on?"Stop":"Start speaking");
   $("#micNote").textContent=on?"Listening… tap the orb to finish.":"Tap the orb and start your pitch.";if(!on){$("#partial").textContent="";runTimer(false);if(dirty)flushSave()}}
 function append(txt){const ta=$("#transcript");ta.value=(ta.value.trim()+" "+txt.trim()).trim();dirty=true;queueSave()}
 $("#micBtn").onclick=()=>{
@@ -512,10 +558,10 @@ async function judgeOnDevice(t,pics,progress){
   if(saved.error)throw new Error(saved.error);
   return result;
 }
-$("#judgeBtn").onclick=async()=>{
+$("#judgeBtn").onclick=async()=>{SFX.unlock();
   const t=team();if(!t)return;const pics=(imgs[S.code+"-"+cur]||[]).map(x=>x.url);
   if(!$("#transcript").value.trim()&&!pics.length){$("#micNote").textContent="Record or type a pitch, or add images, before judging.";return}
-  const btn=$("#judgeBtn");judging=true;btn.disabled=true;btn.textContent="AI judge is thinking…";
+  const btn=$("#judgeBtn");judging=true;btn.disabled=true;btn.textContent="AI judge is thinking…";SFX.think();
   $("#scorecard").innerHTML='<div class="orbzone"><div style="width:110px;height:110px;position:relative"><span class="orb" style="inset:0;animation:spin 1.6s linear infinite,talk .9s ease-in-out infinite"></span></div><h2 style="font-size:26px;margin-top:18px">Judging…</h2><p class="mute" id="judgeMsg"></p></div>';
   $("#judgeMsg").textContent="Reading the pitch…";
   const progress=()=>{};
@@ -527,10 +573,10 @@ $("#judgeBtn").onclick=async()=>{
       catch(e){if(e.message==="Signed out")throw e;deviceErr=e.message}
     }else deviceErr="This browser can't run Chrome's built-in AI";
     if(!t.result||deviceErr){$("#judgeMsg").textContent="Using the server judge…";const r=await api("/api/judge",{token,code:S.code,team:t.team,images:pics});t.result=r.result;status("Scored "+tname(t))}
-  }catch(e){$("#scorecard").innerHTML='<h2 style="font-size:28px">Could not judge</h2><p class="mute"></p>';
+  }catch(e){SFX.error();$("#scorecard").innerHTML='<h2 style="font-size:28px">Could not judge</h2><p class="mute"></p>';
     $("#scorecard p").textContent=(deviceErr?"Free on-device AI: "+deviceErr+". Use Chrome 148 or newer on a laptop or desktop. ":"")+"Server judge: "+e.message;
     judging=false;btn.disabled=false;btn.textContent="Judge this pitch";return}
-  judging=false;btn.disabled=false;btn.textContent="Judge this pitch";renderAll();
+  judging=false;btn.disabled=false;btn.textContent="Judge this pitch";renderAll();SFX.success();
 };
 const list=a=>a?.length?"<ul>"+a.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul>":'<p class="mute">None noted.</p>';
 const grp=(h,a)=>`<div class="group"><h3>${h}</h3>${list(a)}</div>`;
@@ -560,7 +606,7 @@ async function presentResults(){const r=ranked();if(!r.length)return;const run=+
   const ov=$("#reveal"),inner=$("#rvInner"),k=RM?0:1;ov.hidden=false;requestAnimationFrame(()=>ov.classList.add("on"));beams(false);
   inner.innerHTML='<p class="rv-kicker"></p><h2 class="rv-title gold">Pitch Champions</h2>';inner.querySelector(".rv-kicker").textContent=S?.title||"NHDCL's AIM";
   await sleep(1600*k);
-  for(const n of [3,2,1]){if(!live())return;inner.innerHTML=`<div class="rv-count">${n}</div>`;await sleep(850*k)}
+  for(const n of [3,2,1]){if(!live())return;inner.innerHTML=`<div class="rv-count">${n}</div>`;SFX.count(n);await sleep(850*k)}
   if(!live())return;
   /* the AI's pick is the champion; everyone else keeps leaderboard order */
   const w=S?.winner,name=w?.winner||tname(r[0]);
@@ -574,11 +620,11 @@ async function presentResults(){const r=ranked();if(!r.length)return;const run=+
   for(let i=order.length-1;i>=3;i--){if(!live())return;const t=order[i],row=document.createElement("div");row.className="rv-row";
     row.innerHTML=`<span class="rk">${i+1}</span><div><div class="nm"></div><div class="id"></div>${memHTML(t)}</div><b data-v="0">0</b>`;
     row.querySelector(".nm").innerHTML=tlab(t);row.querySelector(".id").textContent=t.idea||"";list.prepend(row);countUp(row.querySelector("b"),+t.result.total,800);await sleep(1100*k)}
-  for(const i of [2,1]){if(!live())return;const col=inner.querySelector(`.col[data-i="${i}"]`);if(order[i]){col.classList.add("up");await sleep(1700*k)}}
+  for(const i of [2,1]){if(!live())return;const col=inner.querySelector(`.col[data-i="${i}"]`);if(order[i]){col.classList.add("up");SFX.rise();await sleep(1700*k)}}
   if(!live())return;
   if(list.children.length){list.style.maxHeight=list.scrollHeight+"px";await sleep(1200*k);list.classList.add("gone")}
   const hero=$("#rvHero");beams(true,false);
-  hero.innerHTML='<p class="rv-drum">And the Pitch Champions are…</p>';await sleep(2800*k);if(!live())return;
+  hero.innerHTML='<p class="rv-drum">And the Pitch Champions are…</p>';SFX.drum();await sleep(2800*k);if(!live())return;
   beams(true,true);
   inner.querySelector('.col[data-i="0"]').classList.add("up");
   const letters=[...show].map((ch,i)=>ch===" "?" ":`<span class="ltr" style="animation-delay:${(.25+i*.05).toFixed(2)}s,${(.25+i*.05).toFixed(2)}s">${esc(ch)}</span>`).join("");
@@ -590,7 +636,7 @@ async function presentResults(){const r=ranked();if(!r.length)return;const run=+
   hero.querySelector(".rv-reason").style.animationDelay=(d0+nm.length*.14+.3).toFixed(2)+"s";
   setTimeout(()=>{if(live())countUp(hero.querySelector(".rv-score b"),+top.result.total,1400)},(d0+nm.length*.14)*1000*k);
   if(musicOn&&!$("#rvMusic").paused)fadeTo(MV,600);
-  confetti();fireworks(7);FX.rainUntil=performance.now()+14000;
+  SFX.champion();confetti();fireworks(7);FX.rainUntil=performance.now()+14000;
   setTimeout(()=>{if(live()){confetti();fireworks(5)}},2600);
   setTimeout(()=>{if(live())fireworks(6)},6000);
 }
@@ -650,7 +696,7 @@ $("#rvMute").onclick=()=>{musicOn=!musicOn;try{localStorage.setItem("pa_music",m
   if(!musicOn)musicStop();else if(!$("#reveal").hidden){const m=$("#rvMusic");m.volume=0;m.play().then(()=>fadeTo(MV,800)).catch(()=>{})}};
 setMuteBtn();
 function closeReveal(){revealRun++;musicStop();beams(false);FX.rainUntil=0;FX.ps=[];const ov=$("#reveal");ov.classList.remove("on");setTimeout(()=>{ov.hidden=true;$("#rvInner").innerHTML=""},350)}
-$("#presentBtn").onclick=presentResults;$("#rvReplay").onclick=()=>{revealRun++;presentResults()};$("#rvClose").onclick=closeReveal;
+$("#presentBtn").onclick=()=>{SFX.unlock();presentResults()};$("#rvReplay").onclick=()=>{revealRun++;presentResults()};$("#rvClose").onclick=closeReveal;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#reveal").hidden)closeReveal()});
 async function winnerOnDevice(r){
   const prompt=`You are the head judge of NHDCL's AIM business-idea pitch event (National Housing Development Corporation Ltd, Bhutan).
@@ -665,7 +711,7 @@ Reply JSON only: winner (team name), reason (3-4 sentences an MC can read aloud)
   const wm=findTeam(r,out.winner)||r[0];const data={winner:tname(wm),team:wm.team,reason:String(out.reason||"").slice(0,1500),runners:strs(out.runners),note:String(out.note||"").slice(0,600),by:S.me,at:Date.now()};
   const saved=await rpc("pa_save_winner",{p_token:token,p_code:S.code,p_data:data});if(saved.error)throw new Error(saved.error);return data;
 }
-$("#winBtn").onclick=async()=>{const b=$("#winBtn");if(musicOn)musicUnlock();b.disabled=true;b.textContent="Deliberating…";
+$("#winBtn").onclick=async()=>{SFX.unlock();const b=$("#winBtn");if(musicOn)musicUnlock();b.disabled=true;b.textContent="Deliberating…";
   try{
     let done=false;
     if((await deviceAvail(false))!=="unavailable"){try{S.winner=await winnerOnDevice(ranked());done=true}catch{}}
