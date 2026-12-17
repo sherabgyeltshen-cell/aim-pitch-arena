@@ -236,6 +236,9 @@ nav button[aria-current=true]{background:light-dark(#fff,#636366);box-shadow:0 3
 .rv-reason{max-width:60ch;margin:12px auto 0;color:rgb(255 255 255/.85);animation:fadeUp .8s .6s both}
 @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}}
 /* Pitch Champions: members, podium, spotlights, letter reveal */
+.tno{display:inline-block;font-size:.62em;font-weight:700;line-height:1.5;padding:0 .6em;border-radius:999px;background:var(--fill);color:var(--mute);margin-right:.45em;vertical-align:.18em;letter-spacing:.01em;white-space:nowrap}
+#reveal .tno{background:rgb(255 255 255/.14);color:rgb(255 255 255/.8)}
+[aria-pressed="true"] .tno{background:rgb(255 255 255/.22);color:inherit}
 .lb .mem,.winner .mem{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 .lb .mem span,.winner .mem span{font-size:12.5px;line-height:1;padding:5px 10px;border-radius:999px;background:var(--fill);white-space:nowrap}
 .winner .mem{justify-content:center;margin-top:14px}.winner .mem span{font-size:14px;padding:7px 13px;background:color-mix(in srgb,#ffd60a 22%,transparent);animation:chipIn .5s cubic-bezier(.2,1.4,.3,1) both}
@@ -364,17 +367,22 @@ function start(){$("#login").hidden=true;$("#app").hidden=false;load();startPoll
 const teams=()=>S?.teams||[];
 const team=()=>teams().find(t=>t.team===cur);
 const tname=t=>t?.name||("Team "+t?.team);
+/* Team Former numbers teams; the arena adds a name. Show both: "Team 3 · Green Bricks" */
+const tfull=t=>t?.name?`Team ${t.team} · ${t.name}`:"Team "+t?.team;
+const tlab=t=>t?.name?`<span class="tno">Team ${t.team}</span>${esc(t.name)}`:esc("Team "+t?.team);
+function findTeam(r,s,no){if(no!=null){const m=r.find(t=>t.team===+no);if(m)return m}s=String(s||"").toLowerCase().trim();if(!s)return null;
+  return r.find(t=>t.name&&t.name.toLowerCase()===s)||r.find(t=>tfull(t).toLowerCase()===s)||r.find(t=>t.name&&s.includes(t.name.toLowerCase()))||r.find(t=>new RegExp("\\bteam\\s*"+t.team+"\\b").test(s))||null}
 
 /* team strip + form */
 function renderStrip(){
   const s=$("#teamStrip");
   if(!teams().length){s.innerHTML='<p class="mute">No teams yet. They appear here as soon as Team Former assigns them.</p>';return}
-  s.innerHTML=teams().map(t=>`<button data-t="${t.team}" aria-pressed="${cur===t.team}"><span class="dot ${t.result?"done":""}"></span>${esc(tname(t))}<span class="n">${(t.members||[]).length}</span></button>`).join("");
+  s.innerHTML=teams().map(t=>`<button data-t="${t.team}" aria-pressed="${cur===t.team}"><span class="dot ${t.result?"done":""}"></span>${tlab(t)}<span class="n">${(t.members||[]).length}</span></button>`).join("");
   s.querySelectorAll("button").forEach(b=>b.onclick=()=>pick(+b.dataset.t));
 }
 function pick(n){if(listening)return;if(dirty)flushSave();cur=n;fillForm(true);renderStrip();renderScore();renderThumbs()}
 function fillForm(force){
-  const t=team();$("#stageTitle").textContent=t?tname(t):(S?"Pick a team":"Loading teams…");
+  const t=team();$("#stageTitle").textContent=t?tfull(t):(S?"Pick a team":"Loading teams…");
   $("#memberList").innerHTML=(t?.members||[]).map(m=>`<span>${esc(m)}</span>`).join("")||(t?'<span class="mute" style="background:none;padding:0">No members yet</span>':"");
   if(force||!dirty){for(const [el,k] of [["#fName","name"],["#fIdea","idea"],["#transcript","transcript"]]){const e=$(el);if(force||(document.activeElement!==e&&!(listening&&k==="transcript")))e.value=t?.[k]||""}}
   ["#fName","#fIdea","#transcript","#micBtn","#clearBtn"].forEach(s=>$(s).disabled=!t);
@@ -384,7 +392,7 @@ function fillForm(force){
 function queueSave(){clearTimeout(saveT);$("#saveNote").textContent="Saving…";saveT=setTimeout(flushSave,800)}
 async function flushSave(){clearTimeout(saveT);const t=team();if(!t)return;dirty=false;
   try{const r=await rpc("pa_save_pitch",{p_token:token,p_code:S.code,p_team:t.team,p_name:$("#fName").value,p_idea:$("#fIdea").value,p_transcript:$("#transcript").value});
-    if(r.error)throw new Error(r.error);Object.assign(t,{name:$("#fName").value.trim(),idea:$("#fIdea").value.trim(),transcript:$("#transcript").value});$("#saveNote").textContent="Saved";renderStrip();$("#stageTitle").textContent=tname(t)}
+    if(r.error)throw new Error(r.error);Object.assign(t,{name:$("#fName").value.trim(),idea:$("#fIdea").value.trim(),transcript:$("#transcript").value});$("#saveNote").textContent="Saved";renderStrip();$("#stageTitle").textContent=tfull(t)}
   catch(e){dirty=true;$("#saveNote").textContent="Not saved: "+e.message}}
 $("#clearBtn").onclick=()=>{$("#transcript").value="";dirty=true;queueSave()};
 
@@ -454,7 +462,7 @@ const ANCHORS={
  impact:"0-2 negligible benefit; 3-4 small or unclear benefit; 5-6 real benefit for some residents or one NHDCL function; 7-8 large benefit for many residents or clear savings or revenue; 9-10 transformative and measurable",
  clarity:"0-2 confusing or incomplete; 3-4 hard to follow; 5-6 understandable with gaps; 7-8 clear problem, solution and ask; 9-10 compelling and well structured, visuals support it"};
 const GENERIC_ANCHOR="0-2 very weak; 3-4 weak; 5-6 adequate; 7-8 strong; 9-10 exceptional";
-function calibrationLines(t){return teams().filter(x=>x.result&&x.team!==t.team).slice(0,8).map(x=>`- ${tname(x)} (${x.idea||"idea not given"}): total ${x.result.total}; ${cfg.rubric.map(r=>r.k+" "+(+x.result.scores?.[r.k]||0).toFixed(1)).join(", ")}`).join("\n")}
+function calibrationLines(t){return teams().filter(x=>x.result&&x.team!==t.team).slice(0,8).map(x=>`- ${tfull(x)} (${x.idea||"idea not given"}): total ${x.result.total}; ${cfg.rubric.map(r=>r.k+" "+(+x.result.scores?.[r.k]||0).toFixed(1)).join(", ")}`).join("\n")}
 function judgePrompt(t,transcript,visual){const words=(transcript.match(/\S+/g)||[]).length,cal=calibrationLines(t);return `You are the impartial head judge at "NHDCL's AIM", a business-idea pitch event.
 ${NHDCL_CTX}
 
@@ -465,7 +473,7 @@ How to score: for each criterion first write one short line of evidence from the
 Criteria:
 ${cfg.rubric.map(r=>`- ${r.k} (${r.n}, weight ${r.w}%): ${ANCHORS[r.k]||GENERIC_ANCHOR}`).join("\n")}
 ${cal?`\nTeams already scored, for consistency (score this team on the same scale; do not copy their numbers):\n${cal}\n`:""}
-Team: ${tname(t)}
+Team: ${tfull(t)}
 Members: ${(t.members||[]).join(", ")||"not given"}
 Idea title: ${t.idea||"not given"}
 Pitch transcript (${words} words):
@@ -530,7 +538,7 @@ const ring=v=>{const r=52,c=2*Math.PI*r,p=Math.max(0,Math.min(100,+v||0));return
 function renderScore(){if(judging)return;const t=team();
   if(!t){$("#scorecard").innerHTML='<h2 style="font-size:28px">Scorecard</h2><p class="mute">Pick a team above to start its pitch.</p>';return}
   const r=t.result;
-  $("#scorecard").innerHTML=r?`<p class="mute" style="margin:0 0 4px">Scorecard</p><h2 style="font-size:30px">${esc(tname(t))}</h2>${t.idea?`<p class="mute" style="margin:6px 0 0">${esc(t.idea)}</p>`:""}
+  $("#scorecard").innerHTML=r?`<p class="mute" style="margin:0 0 4px">Scorecard</p><h2 style="font-size:30px">${tlab(t)}</h2>${t.idea?`<p class="mute" style="margin:6px 0 0">${esc(t.idea)}</p>`:""}
   <div class="ringwrap">${ring(r.total)}<p class="verdict">${esc(r.summary)}</p></div>
   ${cfg.rubric.map(c=>{const v=Math.max(0,Math.min(10,+r.scores?.[c.k]||0));return `<div class="bar"><div class="t"><span>${esc(c.n)}</span><span>${v.toFixed(1)} · ${+c.w}%</span></div><div class="tr"><i style="width:${v*10}%"></i></div>${r.evidence?.[c.k]?`<p class="ev">${esc(r.evidence[c.k])}</p>`:""}</div>`}).join("")}
   ${grp("NHDCL goals it serves",r.goals_matched)}${grp("Strengths",r.strengths)}${grp("Risks",r.risks)}${grp("Questions from the judge",r.questions)}
@@ -556,16 +564,16 @@ async function presentResults(){const r=ranked();if(!r.length)return;const run=+
   if(!live())return;
   /* the AI's pick is the champion; everyone else keeps leaderboard order */
   const w=S?.winner,name=w?.winner||tname(r[0]);
-  const top=r.find(t=>tname(t).toLowerCase()===String(name).toLowerCase())||r[0];
+  const top=findTeam(r,name,w?.team)||r[0],show=tname(top);
   const order=[top,...r.filter(t=>t!==top)];
   inner.innerHTML=`<p class="rv-kicker">Final standings</p><div id="rvHero"></div>
     <div class="pod" id="rvPod">${[1,0,2].map(i=>{const t=order[i];return `<div class="col p${i+1}${t?"":" empty"}" data-i="${i}"><div class="pw">${t?`<div class="nm"></div><div class="sc">${i?(+t.result.total)+" / 100":""}</div>${memHTML(t)}`:""}</div><div class="blk">${i+1}</div></div>`}).join("")}</div>
     <div class="rv-list" id="rvList" style="margin-top:22px"></div>`;
-  [1,0,2].forEach(i=>{const t=order[i],el=inner.querySelector(`.col[data-i="${i}"] .nm`);if(t&&el)el.textContent=tname(t)});
+  [1,0,2].forEach(i=>{const t=order[i],el=inner.querySelector(`.col[data-i="${i}"] .nm`);if(t&&el)el.innerHTML=tlab(t)});
   const list=$("#rvList");
   for(let i=order.length-1;i>=3;i--){if(!live())return;const t=order[i],row=document.createElement("div");row.className="rv-row";
     row.innerHTML=`<span class="rk">${i+1}</span><div><div class="nm"></div><div class="id"></div>${memHTML(t)}</div><b data-v="0">0</b>`;
-    row.querySelector(".nm").textContent=tname(t);row.querySelector(".id").textContent=t.idea||"";list.prepend(row);countUp(row.querySelector("b"),+t.result.total,800);await sleep(1100*k)}
+    row.querySelector(".nm").innerHTML=tlab(t);row.querySelector(".id").textContent=t.idea||"";list.prepend(row);countUp(row.querySelector("b"),+t.result.total,800);await sleep(1100*k)}
   for(const i of [2,1]){if(!live())return;const col=inner.querySelector(`.col[data-i="${i}"]`);if(order[i]){col.classList.add("up");await sleep(1700*k)}}
   if(!live())return;
   if(list.children.length){list.style.maxHeight=list.scrollHeight+"px";await sleep(1200*k);list.classList.add("gone")}
@@ -573,9 +581,9 @@ async function presentResults(){const r=ranked();if(!r.length)return;const run=+
   hero.innerHTML='<p class="rv-drum">And the Pitch Champions are…</p>';await sleep(2800*k);if(!live())return;
   beams(true,true);
   inner.querySelector('.col[data-i="0"]').classList.add("up");
-  const letters=[...name].map((ch,i)=>ch===" "?" ":`<span class="ltr" style="animation-delay:${(.25+i*.05).toFixed(2)}s,${(.25+i*.05).toFixed(2)}s">${esc(ch)}</span>`).join("");
-  const nm=top.members||[],d0=.45+[...name].length*.05;
-  hero.innerHTML=`<div class="rv-hero"><div class="burst"></div>${TROPHY}<p class="rv-champ">Pitch Champions</p><h2 class="rv-name" aria-label="${esc(name)}">${letters}</h2>
+  const letters=[...show].map((ch,i)=>ch===" "?" ":`<span class="ltr" style="animation-delay:${(.25+i*.05).toFixed(2)}s,${(.25+i*.05).toFixed(2)}s">${esc(ch)}</span>`).join("");
+  const nm=top.members||[],d0=.45+[...show].length*.05;
+  hero.innerHTML=`<div class="rv-hero"><div class="burst"></div>${TROPHY}<p class="rv-champ">Pitch Champions · Team ${top.team}</p><h2 class="rv-name" aria-label="${esc(show)}">${letters}</h2>
     ${nm.length?`<div class="rv-mem">${nm.map((m,i)=>`<span style="animation-delay:${(d0+i*.14).toFixed(2)}s">${esc(m)}</span>`).join("")}</div>`:""}
     <div class="rv-score" style="animation-delay:${(d0+nm.length*.14).toFixed(2)}s"><b data-v="0">0</b><span>/ 100</span></div><p class="rv-reason"></p></div>`;
   hero.querySelector(".rv-reason").textContent=w?.reason||top.idea||"";
@@ -590,7 +598,7 @@ function renderBoard(){const r=ranked(),ul=$("#lbBody");
   const sig=r.map(t=>[t.team,t.result.total,t.name||"",t.idea||"",(t.members||[]).join(",")].join(":")).join("|");
   if(sig!==lbSig){
     const before={};ul.querySelectorAll("li[data-t]").forEach(li=>before[li.dataset.t]=li.getBoundingClientRect().top);
-    ul.innerHTML=r.length?r.map((t,i)=>`<li class="p${i+1}" data-t="${t.team}" tabindex="0"><span class="barfill"></span><span class="rk">${i+1}</span><div><div class="nm">${esc(tname(t))}</div><div class="id">${esc(t.idea||"No idea title")}</div>${memHTML(t)}</div><div class="sc"><b data-v="${lbPrev[t.team]||0}">${lbPrev[t.team]||0}</b><small>Alignment ${(+t.result.scores?.alignment||0).toFixed(1)}</small></div></li>`).join(""):'<li style="cursor:default;grid-template-columns:1fr"><span class="mute">No pitches judged yet.</span></li>';
+    ul.innerHTML=r.length?r.map((t,i)=>`<li class="p${i+1}" data-t="${t.team}" tabindex="0"><span class="barfill"></span><span class="rk">${i+1}</span><div><div class="nm">${tlab(t)}</div><div class="id">${esc(t.idea||"No idea title")}</div>${memHTML(t)}</div><div class="sc"><b data-v="${lbPrev[t.team]||0}">${lbPrev[t.team]||0}</b><small>Alignment ${(+t.result.scores?.alignment||0).toFixed(1)}</small></div></li>`).join(""):'<li style="cursor:default;grid-template-columns:1fr"><span class="mute">No pitches judged yet.</span></li>';
     ul.querySelectorAll("li[data-t]").forEach((li,i)=>{const id=li.dataset.t,t=r[i],total=+t.result.total;
       if(!RM){if(before[id]!=null){const dy=before[id]-li.getBoundingClientRect().top;if(dy)li.animate([{transform:`translateY(${dy}px)`},{transform:"none"}],{duration:750,easing:"cubic-bezier(.2,.8,.2,1)"})}
         else{li.style.animationDelay=(i*90)+"ms";li.classList.add("enter")}}
@@ -602,7 +610,7 @@ function renderBoard(){const r=ranked(),ul=$("#lbBody");
   if($("#winBtn").textContent.startsWith("Ask"))$("#winBtn").disabled=r.length<2;
   $("#presentBtn").disabled=!r.length;
   const w=S?.winner,ws=JSON.stringify(w||null);
-  if(ws!==winSig){winSig=ws;const wt=w?.winner?r.find(t=>tname(t).toLowerCase()===String(w.winner).toLowerCase()):null;$("#winner").innerHTML=w?.winner?`<div class="card winner${RM?"":" enter"}"><p class="champ">Pitch Champions</p><h2>${esc(w.winner)}</h2>${wt?memHTML(wt):""}<p>${esc(w.reason)}</p>${w.runners?.length?grp("Runners-up",w.runners):""}${w.note?`<p class="mute" style="font-size:14px">${esc(w.note)}</p>`:""}</div>`:""}
+  if(ws!==winSig){winSig=ws;const wt=w?.winner?findTeam(r,w.winner,w.team):null;$("#winner").innerHTML=w?.winner?`<div class="card winner${RM?"":" enter"}"><p class="champ">Pitch Champions${wt?" · Team "+wt.team:""}</p><h2>${esc(wt?tname(wt):w.winner)}</h2>${wt?memHTML(wt):""}<p>${esc(w.reason)}</p>${w.runners?.length?grp("Runners-up",w.runners):""}${w.note?`<p class="mute" style="font-size:14px">${esc(w.note)}</p>`:""}</div>`:""}
 }
 function replayBoard(){$("#lbBody").innerHTML="";lbSig="";winSig="";for(const k in lbPrev)delete lbPrev[k];renderBoard()}
 
@@ -649,12 +657,12 @@ async function winnerOnDevice(r){
 NHDCL goals: ${cfg.goals.join("; ")}.
 Each team was scored out of 100 with weights: ${cfg.rubric.map(x=>x.n+" "+x.w+"%").join(", ")}.
 Teams:
-${r.map(t=>`- ${tname(t)} | idea: ${t.idea||"n/a"} | total ${t.result.total} | scores ${JSON.stringify(t.result.scores)} | verdict: ${t.result.summary}`).join("\n")}
+${r.map(t=>`- ${tfull(t)} | idea: ${t.idea||"n/a"} | total ${t.result.total} | scores ${JSON.stringify(t.result.scores)} | verdict: ${t.result.summary}`).join("\n")}
 Confirm the winner. Normally the highest total wins; if totals are within 2 points, decide by alignment with NHDCL goals and real-world feasibility, and say so.
 Reply JSON only: winner (team name), reason (3-4 sentences an MC can read aloud), runners (e.g. "2nd: team — one line"), note (tie-break note or empty).`;
   const schema={type:"object",required:["winner","reason","runners","note"],properties:{winner:{type:"string"},reason:{type:"string"},runners:strArr,note:{type:"string"}}};
   const {text}=await deviceAsk(prompt,[],schema,null);const out=parseOut(text);
-  const data={winner:String(out.winner||tname(r[0])).slice(0,80),reason:String(out.reason||"").slice(0,1500),runners:strs(out.runners),note:String(out.note||"").slice(0,600),by:S.me,at:Date.now()};
+  const wm=findTeam(r,out.winner)||r[0];const data={winner:tname(wm),team:wm.team,reason:String(out.reason||"").slice(0,1500),runners:strs(out.runners),note:String(out.note||"").slice(0,600),by:S.me,at:Date.now()};
   const saved=await rpc("pa_save_winner",{p_token:token,p_code:S.code,p_data:data});if(saved.error)throw new Error(saved.error);return data;
 }
 $("#winBtn").onclick=async()=>{const b=$("#winBtn");if(musicOn)musicUnlock();b.disabled=true;b.textContent="Deliberating…";
