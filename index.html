@@ -478,7 +478,6 @@ $("#judgeBtn").onclick=async()=>{
     judging=false;btn.disabled=false;btn.textContent="Judge this pitch";return}
   judging=false;btn.disabled=false;btn.textContent="Judge this pitch";renderAll();
 };
-(async()=>{const a=await deviceAvail(false);const n=$("#saveNote");if(n&&!n.textContent)n.textContent=a==="unavailable"?"AI judge: server (this browser has no built-in AI)":"AI judge: free on-device AI in Chrome — no key, no cost"})();
 const list=a=>a?.length?"<ul>"+a.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul>":'<p class="mute">None noted.</p>';
 const grp=(h,a)=>`<div class="group"><h3>${h}</h3>${list(a)}</div>`;
 const ring=v=>{const r=52,c=2*Math.PI*r,p=Math.max(0,Math.min(100,+v||0));return `<div class="ring"><svg viewBox="0 0 120 120"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a84ff"/><stop offset=".5" stop-color="#bf5af2"/><stop offset="1" stop-color="#ff375f"/></linearGradient></defs><circle cx="60" cy="60" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".12" stroke-width="13"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="url(#rg)" stroke-width="13" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-p/100)}"/></svg><b><span>${p}<small>of 100</small></span></b></div>`};
